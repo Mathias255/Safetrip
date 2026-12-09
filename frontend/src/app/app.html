@@ -28,7 +28,7 @@
           <label class="route-field"><span>Origen</span><input type="text" [(ngModel)]="busquedaPublica.origen" name="origenPublico" aria-label="Origen" readonly /></label>
           <span class="route-swap" aria-hidden="true">⇄</span>
           <label class="route-field"><span>Destino</span><input type="search" [(ngModel)]="busquedaPublica.destino" name="destinoPublico" placeholder="¿A dónde quieres ir?" aria-label="Destino" /></label>
-          <label class="date-field"><span>Salida</span><input type="date" [(ngModel)]="busquedaPublica.salida" name="salidaPublica" aria-label="Fecha de salida" /></label>
+          <label class="date-field"><span>Salida</span><input type="date" [(ngModel)]="busquedaPublica.salida" name="salidaPublica" [max]="busquedaPublica.regreso || null" aria-label="Fecha de salida" /></label>
           <label class="date-field"><span>Regreso</span><input type="date" [(ngModel)]="busquedaPublica.regreso" name="regresoPublico" [min]="busquedaPublica.salida || null" aria-label="Fecha de regreso" /></label>
           <label class="passenger-field"><span>Viajeros</span><select [(ngModel)]="busquedaPublica.pasajeros" name="pasajerosPublicos"><option [ngValue]="1">1 viajero</option><option [ngValue]="2">2 viajeros</option><option [ngValue]="3">3 viajeros</option><option [ngValue]="4">4 viajeros</option></select></label>
           <button type="submit" class="search-button">Buscar <span aria-hidden="true">→</span></button>
@@ -92,7 +92,7 @@
       <section class="auth-dialog" role="dialog" aria-modal="true" aria-label="Acceso a SafeTrip" (click)="$event.stopPropagation()">
         <button type="button" class="modal-close" aria-label="Cerrar acceso" (click)="cerrarAcceso()">×</button>
         <div *ngIf="mensaje" class="alert success" role="status">{{ mensaje }}</div>
-        <div *ngIf="error" class="alert failure" role="alert">{{ error }}</div>
+        <div *ngIf="error && !requiereMfa" class="alert failure" role="alert">{{ error }}</div>
         <div class="content-grid">
       <div class="panel auth-panel">
         <ng-container *ngIf="modoRecuperacion === 'ninguno' && !requiereMfa">
@@ -101,18 +101,26 @@
           <p class="muted">{{ modoRegistro ? 'Activa tu protección para comenzar a planear.' : 'Tu contraseña es solo el primer paso.' }}</p>
           <form (ngSubmit)="modoRegistro ? registrarUsuario() : iniciarSesion()" class="form">
             <label *ngIf="modoRegistro">Nombre completo
-              <input type="text" [(ngModel)]="nombre" name="nombre" required maxlength="100" placeholder="Ej. Ana López" autocomplete="name" />
+              <input #nombreInput="ngModel" type="text" [(ngModel)]="nombre" name="nombre" required maxlength="100" placeholder="Ej. Ana López" autocomplete="name" [class.invalid]="nombreInput.invalid && (nombreInput.touched || authSubmitted)" />
+              <small *ngIf="nombreInput.invalid && (nombreInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa tu nombre.</small>
             </label>
             <label>Correo electrónico
-              <input type="email" [(ngModel)]="email" name="email" required placeholder="ana@correo.com" autocomplete="email" />
+              <input #emailInput="ngModel" type="email" [(ngModel)]="email" name="email" required placeholder="ana@correo.com" autocomplete="email" [class.invalid]="emailInput.invalid && (emailInput.touched || authSubmitted)" />
+              <small *ngIf="emailInput.invalid && (emailInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa un correo electrónico válido.</small>
             </label>
             <label>Contraseña
-              <input type="password" [(ngModel)]="password" name="password" required
-                [attr.minlength]="modoRegistro ? 12 : 1"
-                [attr.pattern]="modoRegistro ? '(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}' : null"
-                [autocomplete]="modoRegistro ? 'new-password' : 'current-password'" placeholder="••••••••••••" />
+              <span class="password-control">
+                <input #passwordInput="ngModel" [type]="mostrarPassword ? 'text' : 'password'" [(ngModel)]="password" name="password" aria-label="Contraseña" required
+                  [attr.minlength]="modoRegistro ? 12 : 1"
+                  [attr.pattern]="modoRegistro ? '(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}' : null"
+                  [autocomplete]="modoRegistro ? 'new-password' : 'current-password'" placeholder="••••••••••••" [class.invalid]="passwordInput.invalid && (passwordInput.touched || authSubmitted)" />
+                <button type="button" class="password-toggle" [attr.aria-label]="mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'" (click)="mostrarPassword = !mostrarPassword">{{ mostrarPassword ? 'Ocultar' : 'Mostrar' }}</button>
+              </span>
+              <small *ngIf="passwordInput.invalid && (passwordInput.touched || authSubmitted) && !modoRegistro" class="field-error"><span aria-hidden="true">ⓘ</span> Escribe tu contraseña.</small>
             </label>
-            <p *ngIf="modoRegistro" class="hint">12 caracteres mínimo, con mayúscula, minúscula, número y símbolo.</p>
+            <ul *ngIf="modoRegistro" class="password-requirements" aria-label="Requisitos de contraseña">
+              <li *ngFor="let requisito of requisitosPassword" [class.requirement-met]="requisito.cumple"><span aria-hidden="true">{{ requisito.cumple ? '✓' : '○' }}</span>{{ requisito.etiqueta }}</li>
+            </ul>
             <button type="submit" class="primary-button">{{ modoRegistro ? 'Crear cuenta segura' : 'Continuar' }} <span>→</span></button>
           </form>
           <div class="auth-links">
@@ -125,7 +133,8 @@
           <p class="eyebrow">RECUPERACIÓN DE CUENTA</p><h2>Solicitar código</h2>
           <p class="muted">Generaremos un OTP de un solo uso para restablecer la contraseña.</p>
           <form class="form" (ngSubmit)="solicitarRecuperacion()">
-            <label>Correo de la cuenta<input type="email" name="correoRecuperacion" [(ngModel)]="correoRecuperacion" required autocomplete="email" /></label>
+            <label>Correo de la cuenta<input #correoRecoveryInput="ngModel" type="email" name="correoRecuperacion" [(ngModel)]="correoRecuperacion" required autocomplete="email" [class.invalid]="correoRecoveryInput.invalid && (correoRecoveryInput.touched || authSubmitted)" />
+              <small *ngIf="correoRecoveryInput.invalid && (correoRecoveryInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa un correo válido.</small></label>
             <button class="primary-button" type="submit">Solicitar OTP</button>
           </form>
           <button class="text-button switch-mode" (click)="modoRecuperacion = 'ninguno'">Volver a iniciar sesión</button>
@@ -136,8 +145,12 @@
           <p class="muted">El OTP vence en 5 minutos. Al terminar, se cerrarán las sesiones anteriores.</p>
           <p *ngIf="codigoOtpRecuperacionDemo" class="otp-demo">OTP de demostración <strong>{{ codigoOtpRecuperacionDemo }}</strong></p>
           <form class="form" (ngSubmit)="restablecerClave()">
-            <label>Código OTP<input type="text" name="codigoRecuperacion" [(ngModel)]="codigoRecuperacion" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" /></label>
-            <label>Nueva contraseña<input type="password" name="passwordNueva" [(ngModel)]="passwordNueva" required minlength="12" pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" autocomplete="new-password" /></label>
+            <label>Código OTP<input #codigoRecoveryInput="ngModel" type="text" name="codigoRecuperacion" [(ngModel)]="codigoRecuperacion" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" [class.invalid]="codigoRecoveryInput.invalid && (codigoRecoveryInput.touched || authSubmitted)" />
+              <small *ngIf="codigoRecoveryInput.invalid && (codigoRecoveryInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Escribe los 6 dígitos del código.</small></label>
+            <label>Nueva contraseña
+              <span class="password-control"><input #passwordRecoveryInput="ngModel" [type]="mostrarPasswordNueva ? 'text' : 'password'" name="passwordNueva" [(ngModel)]="passwordNueva" aria-label="Nueva contraseña" required minlength="12" pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" autocomplete="new-password" [class.invalid]="passwordRecoveryInput.invalid && (passwordRecoveryInput.touched || authSubmitted)" />
+                <button type="button" class="password-toggle" [attr.aria-label]="mostrarPasswordNueva ? 'Ocultar contraseña' : 'Mostrar contraseña'" (click)="mostrarPasswordNueva = !mostrarPasswordNueva">{{ mostrarPasswordNueva ? 'Ocultar' : 'Mostrar' }}</button></span>
+              <small *ngIf="passwordRecoveryInput.invalid && (passwordRecoveryInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Usa 12 caracteres, mayúscula, minúscula, número y símbolo.</small></label>
             <p class="hint">12 caracteres mínimo, con mayúscula, minúscula, número y símbolo.</p>
             <button class="primary-button" type="submit">Actualizar contraseña</button>
           </form>
@@ -149,11 +162,15 @@
           <p *ngIf="codigoOtpSimulado" class="otp-demo">OTP de demostración <strong>{{ codigoOtpSimulado }}</strong></p>
           <form (ngSubmit)="confirmarMfa()" class="form">
             <label>Código de verificación
-              <input type="text" [(ngModel)]="codigoOtpIngresado" name="codigoOtpIngresado" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" />
+              <input #codigoOtpInput="ngModel" type="text" [(ngModel)]="codigoOtpIngresado" name="codigoOtpIngresado" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" [class.invalid]="codigoOtpError || (codigoOtpInput.invalid && (codigoOtpInput.touched || authSubmitted))" [attr.aria-describedby]="codigoOtpError ? 'otp-error' : 'otp-countdown'" />
+              <small *ngIf="codigoOtpError" id="otp-error" class="field-error" role="alert"><span aria-hidden="true">ⓘ</span> {{ codigoOtpError }}</small>
+              <small *ngIf="!codigoOtpError && codigoOtpInput.invalid && (codigoOtpInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa un código de 6 dígitos.</small>
             </label>
+            <p id="otp-countdown" class="otp-countdown">El código vence en <strong>{{ tiempoOtp }}</strong>.</p>
             <button type="submit" class="primary-button">Verificar identidad <span>→</span></button>
           </form>
-          <button class="text-button switch-mode" (click)="requiereMfa = false; codigoOtpIngresado = ''">Volver al acceso</button>
+          <button type="button" class="text-button switch-mode" [disabled]="otpSecondsRestantes > 0" (click)="iniciarSesion()">Reenviar código{{ otpSecondsRestantes > 0 ? ' en ' + tiempoOtp : '' }}</button>
+          <button class="text-button switch-mode" (click)="volverAAcceso()">Volver al acceso</button>
         </ng-container>
       </div>
       <aside class="security-side">
@@ -161,6 +178,23 @@
         <div class="side-card light"><span class="side-icon">◷</span><h3>Sesión bajo control</h3><p>Cierre automático tras {{ minutosInactividad }} minutos sin actividad.</p></div>
         <div class="side-card light"><span class="side-icon">⌁</span><h3>Intentos limitados</h3><p>Bloqueo temporal después de 3 contraseñas incorrectas.</p></div>
       </aside>
+        </div>
+      </section>
+    </div>
+
+    <div *ngIf="avisoInactividad" class="inactivity-toast" role="alertdialog" aria-label="Aviso de inactividad">
+      <span>Tu sesión se cerrará en 1 minuto por inactividad.</span>
+      <button type="button" class="outline-button" (click)="mantenerSesionActiva()">Seguir conectado</button>
+    </div>
+
+    <div *ngIf="confirmacionPendiente" class="confirm-backdrop" (click)="$event.stopPropagation()">
+      <section class="confirm-dialog" role="dialog" aria-modal="true" [attr.aria-label]="confirmacionPendiente.titulo">
+        <p class="eyebrow">CONFIRMA ESTA ACCIÓN</p>
+        <h2>{{ confirmacionPendiente.titulo }}</h2>
+        <p class="muted">{{ confirmacionPendiente.mensaje }}</p>
+        <div class="button-row">
+          <button type="button" class="outline-button" (click)="confirmacionPendiente = null">Volver</button>
+          <button type="button" class="danger-button" (click)="confirmarAccionDestructiva()">{{ confirmacionPendiente.confirmar }}</button>
         </div>
       </section>
     </div>
@@ -216,8 +250,8 @@
           <label>Destino<input type="text" [(ngModel)]="nuevaReserva.destino" name="destino" required readonly /></label>
           <label>Tipo<input type="text" [value]="nuevaReserva.tipoServicio" readonly /></label>
           <label>Proveedor<input type="text" [(ngModel)]="nuevaReserva.proveedor" name="proveedor" required readonly /></label>
-          <label>Salida<input type="date" [(ngModel)]="nuevaReserva.fechaSalida" name="fechaSalida" required readonly /></label>
-          <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" required readonly /></label>
+          <label>Salida<input type="date" [(ngModel)]="nuevaReserva.fechaSalida" name="fechaSalida" [max]="nuevaReserva.fechaRegreso || null" required readonly /></label>
+          <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" [min]="nuevaReserva.fechaSalida || null" required readonly /></label>
           <label>Precio de oferta (USD)<input type="text" [value]="nuevaReserva.monto ?? ''" placeholder="Se calcula desde la oferta" readonly /></label>
           <label class="passenger-field"><span>Pasajeros ficticios (separados por coma)</span><input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
           <button type="submit" class="primary-button">Crear y validar pago <span>→</span></button>

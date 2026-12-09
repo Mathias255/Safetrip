@@ -85,4 +85,24 @@ describe('App', () => {
       .toBe('Chrome en Windows');
     expect(app.etiquetaIp('0:0:0:0:0:0:0:1')).toBe('Este equipo');
   });
+
+  it('updates password requirements as the user types', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.password = 'SafeTripReview2026!';
+
+    expect(app.requisitosPassword.every(requisito => requisito.cumple)).toBe(true);
+    app.password = 'weak';
+    expect(app.requisitosPassword.filter(requisito => requisito.cumple).length).toBe(1);
+  });
+
+  it('does not execute destructive actions before confirmation', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    let executed = false;
+    app.pedirConfirmacion('Cancelar reserva', 'Se cancelará.', 'Confirmar', () => executed = true);
+
+    expect(executed).toBe(false);
+    app.confirmarAccionDestructiva();
+    expect(executed).toBe(true);
+    expect(app.confirmacionPendiente).toBeNull();
+  });
 });

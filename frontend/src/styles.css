@@ -80,6 +80,28 @@
 .session-card strong{display:flex;align-items:center;flex-wrap:wrap}
 .activity-row{align-items:center}
 @media(max-width:520px){.activity-row .severity-badge{width:max-content}.dashboard-alert .severity-badge{margin-left:auto}}
+.password-control{position:relative;display:block;width:100%}
+.password-control input{padding-right:82px!important}
+.password-toggle{position:absolute;top:50%;right:8px;transform:translateY(-50%);border:0;background:transparent;color:#365e4c;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.field-error{display:flex;align-items:flex-start;gap:5px;margin-top:-3px;color:#a33f37;font-size:11px;font-weight:600;line-height:1.45}
+.field-error span{flex:none}
+input.invalid{border-color:#ce776e!important;background:#fffafa!important}
+.password-requirements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;margin:-4px 0 0;padding:0;list-style:none;color:#715b56;font-size:10px}
+.password-requirements li{display:flex;align-items:center;gap:5px}
+.password-requirements li span{color:#8e655e}
+.password-requirements .requirement-met{color:#285d36}
+.password-requirements .requirement-met span{color:#367644}
+.otp-countdown{margin:-5px 0 0;color:#586b61;font-size:11px}
+.otp-countdown strong{color:#254c39;font-variant-numeric:tabular-nums}
+.inactivity-toast{position:fixed;right:22px;bottom:22px;z-index:90;display:flex;align-items:center;gap:14px;max-width:min(500px,calc(100vw - 32px));padding:14px 16px;border:1px solid #e1e9d4;border-radius:12px;background:#fff;box-shadow:0 12px 35px #18372a24;color:#294a3f;font-size:13px}
+.confirm-backdrop{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px;background:#12231dcc;backdrop-filter:blur(3px)}
+.confirm-dialog{width:min(440px,100%);padding:25px;border:1px solid #e5ece8;border-radius:16px;background:#fff;box-shadow:0 24px 80px #10241d55}
+.confirm-dialog h2{margin:0;color:#1b3c34;font-size:22px}
+.confirm-dialog .muted{margin:10px 0 20px}
+.confirm-dialog .button-row{justify-content:flex-end}
+.confirm-dialog .danger-button{background:#a13f35;color:#fff}
+.confirm-dialog .danger-button:hover{background:#812f28}
+@media(max-width:520px){.password-requirements{grid-template-columns:1fr 1fr}.inactivity-toast{right:12px;bottom:12px;align-items:flex-start;flex-direction:column}.confirm-dialog{padding:21px}}
 @media(max-width:900px){.flight-search{grid-template-columns:repeat(3,minmax(0,1fr))}.route-swap{display:none}.flight-search .search-button{min-height:42px}}
 @media(max-width:720px){.public-nav{gap:12px}.public-nav>a{font-size:11px}.travel-banner{grid-template-columns:1fr .8fr;min-height:260px}.banner-art{min-height:260px}.banner-copy{margin:14px 0 14px 14px;padding:23px 20px}.auth-dialog .content-grid{grid-template-columns:1fr}.auth-dialog .security-side{grid-template-columns:1fr 1fr}.auth-dialog .side-card:first-child{grid-column:span 2}.auth-dialog .auth-panel{padding:27px}}
 @media(max-width:560px){.portal{padding:0 14px}.topbar{height:68px}.brand-mark{width:34px;height:34px}.brand strong{font-size:16px}.public-nav{gap:7px}.public-nav>a{display:none}.login-open{padding:9px 11px;font-size:10px}.travel-home{padding-top:8px}.travel-search{padding:15px 13px}.search-modes{margin-bottom:12px}.flight-search{grid-template-columns:1fr 1fr;gap:7px}.flight-search .search-button{grid-column:1/-1}.travel-banner{grid-template-columns:1fr;margin-top:15px}.banner-copy{margin:13px;padding:23px 19px}.banner-copy h1{font-size:32px}.banner-art{min-height:175px}.sun-disc{width:49px;height:49px}.public-section-heading{align-items:flex-start;gap:8px;flex-direction:column}.public-section-heading h2{font-size:22px}.public-offers .offer-grid{grid-template-columns:1fr}.public-offers .offer-visual{height:100px}.travel-benefits{grid-template-columns:1fr}.auth-backdrop{padding:8px}.auth-dialog{max-height:calc(100vh - 16px);padding:11px;border-radius:14px}.auth-dialog .auth-panel{padding:23px 17px}.auth-dialog .security-side{grid-template-columns:1fr}.auth-dialog .side-card:first-child{grid-column:auto}.modal-close{top:9px;right:9px}.auth-dialog>.alert{margin-right:34px}}

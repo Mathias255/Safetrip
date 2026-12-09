@@ -35,6 +35,13 @@ export class App implements OnDestroy {
     pasajeros: 1
   };
   modoRegistro = false;
+  mostrarPassword = false;
+  mostrarPasswordNueva = false;
+  authSubmitted = false;
+  codigoOtpError = '';
+  otpSecondsRestantes = 300;
+  avisoInactividad = false;
+  confirmacionPendiente: { titulo: string; mensaje: string; confirmar: string; ejecutar: () => void } | null = null;
   modoRecuperacion: 'ninguno' | 'solicitar' | 'restablecer' = 'ninguno';
   nombre = '';
   email = '';
@@ -55,6 +62,8 @@ export class App implements OnDestroy {
   codigoOtpPago = '';
   readonly minutosInactividad = 15;
   private temporizadorInactividad?: ReturnType<typeof setTimeout>;
+  private temporizadorAvisoInactividad?: ReturnType<typeof setTimeout>;
+  private temporizadorOtp?: ReturnType<typeof setInterval>;
   private ultimoPing = 0;
 
   mensaje = '';
@@ -95,6 +104,7 @@ export class App implements OnDestroy {
 
   ngOnDestroy(): void {
     this.detenerTemporizadorInactividad();
+    this.detenerTemporizadorOtp();
   }
 
   get ofertasFiltradas(): OfertaViaje[] {
@@ -239,6 +249,10 @@ export class App implements OnDestroy {
   registrarActividad(): void {
     if (!this.usuarioActual) return;
     this.detenerTemporizadorInactividad();
+    this.avisoInactividad = false;
+    this.temporizadorAvisoInactividad = setTimeout(() => {
+      this.avisoInactividad = true;
+    }, (this.minutosInactividad - 1) * 60 * 1000);
     this.temporizadorInactividad = setTimeout(() => {
       this.cerrarSesionLocal();
       this.error = `Sesión cerrada tras ${this.minutosInactividad} minutos de inactividad.`;
@@ -256,6 +270,10 @@ export class App implements OnDestroy {
 
   @HostListener('document:keydown.escape')
   cerrarModalAcceso(): void {
+    if (this.confirmacionPendiente) {
+      this.confirmacionPendiente = null;
+      return;
+    }
     if (!this.usuarioActual) this.authOpen = false;
   }
 
@@ -302,6 +320,64 @@ export class App implements OnDestroy {
       clearTimeout(this.temporizadorInactividad);
       this.temporizadorInactividad = undefined;
     }
+    if (this.temporizadorAvisoInactividad) {
+      clearTimeout(this.temporizadorAvisoInactividad);
+      this.temporizadorAvisoInactividad = undefined;
+    }
+  }
+
+  private detenerTemporizadorOtp(): void {
+    if (this.temporizadorOtp) {
+      clearInterval(this.temporizadorOtp);
+      this.temporizadorOtp = undefined;
+    }
+  }
+
+  private iniciarTemporizadorOtp(): void {
+    this.detenerTemporizadorOtp();
+    this.codigoOtpError = '';
+    this.otpSecondsRestantes = 300;
+    this.temporizadorOtp = setInterval(() => {
+      this.otpSecondsRestantes = Math.max(0, this.otpSecondsRestantes - 1);
+      if (this.otpSecondsRestantes === 0) this.detenerTemporizadorOtp();
+    }, 1000);
+  }
+
+  get tiempoOtp(): string {
+    const minutos = Math.floor(this.otpSecondsRestantes / 60).toString().padStart(2, '0');
+    const segundos = (this.otpSecondsRestantes % 60).toString().padStart(2, '0');
+    return `${minutos}:${segundos}`;
+  }
+
+  get requisitosPassword(): { etiqueta: string; cumple: boolean }[] {
+    return [
+      { etiqueta: '12 caracteres', cumple: this.password.length >= 12 },
+      { etiqueta: 'Una mayúscula', cumple: /[A-Z]/.test(this.password) },
+      { etiqueta: 'Una minúscula', cumple: /[a-z]/.test(this.password) },
+      { etiqueta: 'Un número', cumple: /[0-9]/.test(this.password) },
+      { etiqueta: 'Un símbolo', cumple: /[^A-Za-z0-9]/.test(this.password) }
+    ];
+  }
+
+  mantenerSesionActiva(): void {
+    this.registrarActividad();
+  }
+
+  volverAAcceso(): void {
+    this.requiereMfa = false;
+    this.codigoOtpIngresado = '';
+    this.codigoOtpError = '';
+    this.detenerTemporizadorOtp();
+  }
+
+  pedirConfirmacion(titulo: string, mensaje: string, confirmar: string, ejecutar: () => void): void {
+    this.confirmacionPendiente = { titulo, mensaje, confirmar, ejecutar };
+  }
+
+  confirmarAccionDestructiva(): void {
+    const ejecutar = this.confirmacionPendiente?.ejecutar;
+    this.confirmacionPendiente = null;
+    ejecutar?.();
   }
 
   limpiarAlertas(): void {
@@ -311,31 +387,43 @@ export class App implements OnDestroy {
 
   registrarUsuario(): void {
     this.limpiarAlertas();
+    this.authSubmitted = true;
     this.api.registrar(this.nombre, this.email, this.password).subscribe({
       next: () => {
         this.mensaje = 'Cuenta creada. Inicia sesión y confirma el código MFA.';
         this.modoRegistro = false;
         this.password = '';
+        this.authSubmitted = false;
       },
-      error: err => this.error = this.mensajeError(err, 'No se pudo completar el registro.')
+      error: err => {
+        this.authSubmitted = false;
+        this.error = this.mensajeError(err, 'No se pudo completar el registro.');
+      }
     });
   }
 
   iniciarSesion(): void {
     this.limpiarAlertas();
+    this.authSubmitted = true;
     this.api.login(this.email, this.password).subscribe({
       next: res => {
         this.requiereMfa = true;
         this.usuarioPendienteId = res.usuarioId;
         this.codigoOtpSimulado = res.codigoOtpSimulado || '';
         this.mensaje = res.mensaje || 'Ingresa el código OTP de 6 dígitos.';
+        this.authSubmitted = false;
+        this.iniciarTemporizadorOtp();
       },
-      error: err => this.error = this.mensajeError(err, 'Error al iniciar sesión.')
+      error: err => {
+        this.authSubmitted = false;
+        this.error = this.mensajeError(err, 'Error al iniciar sesión.');
+      }
     });
   }
 
   confirmarMfa(): void {
     this.limpiarAlertas();
+    this.codigoOtpError = '';
     this.api.verificarMfa(this.usuarioPendienteId, this.codigoOtpIngresado).subscribe({
       next: res => {
         this.api.setSessionToken(res.token);
@@ -344,6 +432,7 @@ export class App implements OnDestroy {
         this.authOpen = false;
         this.codigoOtpIngresado = '';
         this.codigoOtpSimulado = '';
+        this.detenerTemporizadorOtp();
         const oferta = this.ofertaPendiente;
         this.ofertaPendiente = null;
         this.pestanaActiva = oferta ? 'reservas' : 'inicio';
@@ -354,7 +443,10 @@ export class App implements OnDestroy {
         this.cargarSesiones();
         if (oferta) this.seleccionarOferta(oferta);
       },
-      error: err => this.error = this.mensajeError(err, 'Código MFA inválido.')
+      error: err => {
+        this.codigoOtpError = this.mensajeError(err, 'Código OTP inválido. Revisa los 6 dígitos e intenta otra vez.');
+        this.error = this.codigoOtpError;
+      }
     });
   }
 
@@ -369,6 +461,7 @@ export class App implements OnDestroy {
 
   private cerrarSesionLocal(): void {
     this.detenerTemporizadorInactividad();
+    this.detenerTemporizadorOtp();
     this.api.clearSessionToken();
     this.usuarioActual = null;
     this.ofertaPendiente = null;
@@ -461,6 +554,15 @@ export class App implements OnDestroy {
   }
 
   cancelarReserva(reservaId: string): void {
+    this.pedirConfirmacion(
+      'Cancelar reserva',
+      'La reserva quedará cancelada. Esta demostración no procesa reembolsos.',
+      'Sí, cancelar reserva',
+      () => this.ejecutarCancelarReserva(reservaId)
+    );
+  }
+
+  private ejecutarCancelarReserva(reservaId: string): void {
     this.api.cancelarReserva(reservaId).subscribe({
       next: () => {
         this.mensaje = 'Reserva cancelada. No se procesó ningún reembolso real.';
@@ -480,6 +582,15 @@ export class App implements OnDestroy {
   }
 
   dispararPhishing(): void {
+    this.pedirConfirmacion(
+      'Simular acceso sospechoso',
+      'La cuenta se bloqueará y se invalidarán sus sesiones activas y códigos OTP.',
+      'Sí, simular alerta',
+      () => this.ejecutarPhishing()
+    );
+  }
+
+  private ejecutarPhishing(): void {
     const usuarioId = this.usuarioActual?.usuarioId;
     if (!usuarioId) return;
     this.api.simularPhishing(usuarioId).subscribe({
@@ -517,18 +628,24 @@ export class App implements OnDestroy {
 
   solicitarRecuperacion(): void {
     this.limpiarAlertas();
+    this.authSubmitted = true;
     this.api.solicitarRecuperacion(this.correoRecuperacion).subscribe({
       next: res => {
         this.codigoOtpRecuperacionDemo = res.codigoOtpSimulado || '';
         this.modoRecuperacion = 'restablecer';
         this.mensaje = res.mensaje;
+        this.authSubmitted = false;
       },
-      error: err => this.error = this.mensajeError(err, 'No se pudo solicitar la recuperación.')
+      error: err => {
+        this.authSubmitted = false;
+        this.error = this.mensajeError(err, 'No se pudo solicitar la recuperación.');
+      }
     });
   }
 
   restablecerClave(): void {
     this.limpiarAlertas();
+    this.authSubmitted = true;
     this.api.restablecerClave(this.correoRecuperacion, this.codigoRecuperacion, this.passwordNueva).subscribe({
       next: res => {
         this.modoRecuperacion = 'ninguno';
@@ -538,8 +655,12 @@ export class App implements OnDestroy {
         this.codigoRecuperacion = '';
         this.codigoOtpRecuperacionDemo = '';
         this.mensaje = res.mensaje;
+        this.authSubmitted = false;
       },
-      error: err => this.error = this.mensajeError(err, 'No se pudo restablecer la contraseña.')
+      error: err => {
+        this.authSubmitted = false;
+        this.error = this.mensajeError(err, 'No se pudo restablecer la contraseña.');
+      }
     });
   }
 
@@ -559,6 +680,15 @@ export class App implements OnDestroy {
   }
 
   cerrarOtrasSesiones(): void {
+    this.pedirConfirmacion(
+      'Cerrar las demás sesiones',
+      'Los demás dispositivos tendrán que iniciar sesión de nuevo.',
+      'Sí, cerrar sesiones',
+      () => this.ejecutarCerrarOtrasSesiones()
+    );
+  }
+
+  private ejecutarCerrarOtrasSesiones(): void {
     this.api.cerrarOtrasSesiones().subscribe({
       next: res => {
         this.mensaje = res.mensaje;
