@@ -53,15 +53,16 @@ public class SesionSeguraService {
 
         SesionSegura sesion = encontrada.get();
         Instant ahora = Instant.now();
-        if (sesion.getExpiraEn().isBefore(ahora)
-                || sesion.getUltimoAccesoEn().plus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES).isBefore(ahora)) {
+        if (!estaActiva(sesion, ahora)) {
             sesion.setRevocada(true);
             repository.save(sesion);
             return Optional.empty();
         }
 
-        sesion.setUltimoAccesoEn(ahora);
-        repository.save(sesion);
+        if (sesion.getUltimoAccesoEn().plus(1, ChronoUnit.MINUTES).isBefore(ahora)) {
+            sesion.setUltimoAccesoEn(ahora);
+            repository.save(sesion);
+        }
         return Optional.of(sesion);
     }
 
@@ -92,13 +93,6 @@ public class SesionSeguraService {
     public List<Map<String, Object>> listar(String usuarioId) {
         Instant ahora = Instant.now();
         return repository.findByUsuarioIdOrderByCreadoEnDesc(usuarioId).stream()
-                .peek(sesion -> {
-                    if (!sesion.isRevocada() && (sesion.getExpiraEn().isBefore(ahora)
-                            || sesion.getUltimoAccesoEn().plus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES).isBefore(ahora))) {
-                        sesion.setRevocada(true);
-                        repository.save(sesion);
-                    }
-                })
                 .map(sesion -> Map.<String, Object>of(
                         "id", sesion.getId(),
                         "dispositivo", sesion.getDispositivo(),
@@ -107,9 +101,15 @@ public class SesionSeguraService {
                                 ? "Red local (demostración)" : "No disponible sin servicio de geolocalización",
                         "creadoEn", sesion.getCreadoEn(),
                         "ultimoAccesoEn", sesion.getUltimoAccesoEn(),
-                        "activa", !sesion.isRevocada()
+                        "activa", estaActiva(sesion, ahora)
                 ))
                 .toList();
+    }
+
+    private boolean estaActiva(SesionSegura sesion, Instant ahora) {
+        return !sesion.isRevocada()
+                && !sesion.getExpiraEn().isBefore(ahora)
+                && !sesion.getUltimoAccesoEn().plus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES).isBefore(ahora);
     }
 
     private boolean esIpLocal(String ip) {
