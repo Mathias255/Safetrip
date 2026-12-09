@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
@@ -53,7 +55,7 @@ class ReservaIncidenteServiceTests {
         });
         when(authService.generarYGuardarOtp("usuario-1", "PAGO", "reserva-1")).thenReturn("123456");
 
-        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitudReserva());
+        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitudReserva(), "ip", "test");
 
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("PENDIENTE_PAGO", creada.getEstado());
@@ -62,6 +64,8 @@ class ReservaIncidenteServiceTests {
         assertEquals(false, creada.getSnapshotRespaldo().get("pagoConfirmado"));
         org.junit.jupiter.api.Assertions.assertFalse(resultado.containsKey("codigoOtpSimulado"));
         verify(authService).generarYGuardarOtp("usuario-1", "PAGO", "reserva-1");
+        verify(authService).registrarLog(
+                eq("RESERVA_PENDIENTE_PAGO"), eq("BAJA"), eq("usuario-1"), eq("ip"), eq("test"), anyString());
     }
 
     @Test
@@ -95,7 +99,7 @@ class ReservaIncidenteServiceTests {
                 }
                 """, ReservaRequest.class);
 
-        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitud);
+        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitud, "ip", "test");
 
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("reserva-nueva", creada.getId());
@@ -157,7 +161,7 @@ class ReservaIncidenteServiceTests {
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1");
+        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1", "ip", "test");
 
         assertEquals("PENDIENTE_PAGO", restaurada.getEstado());
     }
@@ -171,7 +175,7 @@ class ReservaIncidenteServiceTests {
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1");
+        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1", "ip", "test");
 
         assertEquals("CONFIRMADA", restaurada.getEstado());
     }

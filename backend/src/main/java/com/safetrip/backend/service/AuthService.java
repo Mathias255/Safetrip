@@ -50,7 +50,7 @@ public class AuthService {
         this.exponerOtp = exponerOtp;
     }
 
-    public Usuario registrar(String nombre, String email, String password) {
+    public Usuario registrar(String nombre, String email, String password, String ipOrigen, String dispositivo) {
         if (nombre == null || nombre.isBlank() || nombre.length() > 100) {
             throw new IllegalArgumentException("Ingresa un nombre válido.");
         }
@@ -77,7 +77,8 @@ public class AuthService {
         usuario.setCreadoEn(Instant.now());
 
         Usuario guardado = usuarioRepository.save(usuario);
-        registrarLog("REGISTRO_USUARIO", "BAJA", guardado.getId(), "127.0.0.1", "Web", "Cuenta creada con MFA activo");
+        registrarLog("REGISTRO_USUARIO", "BAJA", guardado.getId(), ipOrigen, dispositivo,
+                "Cuenta creada con MFA activo");
         return guardado;
     }
 
@@ -315,8 +316,8 @@ public class AuthService {
         log.setTipoEvento(tipoEvento);
         log.setSeveridad(severidad);
         log.setUsuarioId(usuarioId);
-        log.setIpOrigen(ipOrigen != null ? ipOrigen : "127.0.0.1");
-        log.setDispositivo(dispositivo != null ? dispositivo : "Navegador Web");
+        log.setIpOrigen(ipOrigen != null && !ipOrigen.isBlank() ? ipOrigen : "desconocida");
+        log.setDispositivo(dispositivo != null && !dispositivo.isBlank() ? dispositivo : "No especificado");
         log.setDetalle(detalle);
         log.setFechaEvento(Instant.now());
         logSeguridadRepository.save(log);

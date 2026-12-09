@@ -3,6 +3,7 @@ package com.safetrip.backend.controller;
 import com.safetrip.backend.dto.ReservaRequest;
 import com.safetrip.backend.model.Reserva;
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import com.safetrip.backend.service.ReservaIncidenteService;
 import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
@@ -39,9 +40,12 @@ public class ReservaController {
     }
 
     @PostMapping
-    public ResponseEntity<?> crear(@Valid @RequestBody ReservaRequest reserva, Authentication authentication) {
+    public ResponseEntity<?> crear(@Valid @RequestBody ReservaRequest reserva, Authentication authentication,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         try {
-            Map<String, Object> creada = reservaService.crearReserva(authentication.getName(), reserva);
+            Map<String, Object> creada = reservaService.crearReserva(
+                    authentication.getName(), reserva, request.getRemoteAddr(), dispositivo);
             return ResponseEntity.status(HttpStatus.CREATED).body(creada);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -51,11 +55,12 @@ public class ReservaController {
     @PostMapping("/{reservaId}/pago/confirmar")
     public ResponseEntity<?> confirmarPago(@PathVariable String reservaId,
             @RequestBody Map<String, String> body,
-            @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request,
             Authentication authentication) {
         try {
             Reserva reserva = reservaService.confirmarPago(
-                    reservaId, authentication.getName(), body.get("codigo"), "127.0.0.1", dispositivo);
+                    reservaId, authentication.getName(), body.get("codigo"), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(reserva);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -65,9 +70,12 @@ public class ReservaController {
     }
 
     @DeleteMapping("/{reservaId}")
-    public ResponseEntity<?> cancelar(@PathVariable String reservaId, Authentication authentication) {
+    public ResponseEntity<?> cancelar(@PathVariable String reservaId, Authentication authentication,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         try {
-            return ResponseEntity.ok(reservaService.cancelarReserva(reservaId, authentication.getName()));
+            return ResponseEntity.ok(reservaService.cancelarReserva(
+                    reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {

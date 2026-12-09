@@ -151,7 +151,7 @@ class AuthServiceTests {
         when(usuarioRepository.existsByEmail("ana@example.com")).thenReturn(true);
 
         var error = assertThrows(IllegalArgumentException.class,
-                () -> service.registrar("Ana", "ana@example.com", "SafeTrip2026!Clave"));
+                () -> service.registrar("Ana", "ana@example.com", "SafeTrip2026!Clave", "ip", "test"));
 
         assertEquals("No se pudo completar el registro.", error.getMessage());
     }

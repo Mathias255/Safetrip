@@ -54,7 +54,8 @@ public class ReservaIncidenteService {
         return reservaRepository.findByUsuarioId(usuarioId);
     }
 
-    public Map<String, Object> crearReserva(String usuarioId, ReservaRequest request) {
+    public Map<String, Object> crearReserva(String usuarioId, ReservaRequest request,
+            String ipOrigen, String dispositivo) {
         if (usuarioId == null || !usuarioRepository.existsById(usuarioId)) {
             throw new IllegalArgumentException("Usuario no encontrado.");
         }
@@ -101,7 +102,7 @@ public class ReservaIncidenteService {
 
         Reserva guardada = reservaRepository.save(reserva);
         String codigoOtp = authService.generarYGuardarOtp(guardada.getUsuarioId(), "PAGO", guardada.getId());
-        authService.registrarLog("RESERVA_PENDIENTE_PAGO", "BAJA", reserva.getUsuarioId(), "127.0.0.1", "Web",
+        authService.registrarLog("RESERVA_PENDIENTE_PAGO", "BAJA", reserva.getUsuarioId(), ipOrigen, dispositivo,
                 "Reserva " + reserva.getCodigoReserva() + " pendiente de aprobación MFA del pago");
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("reserva", guardada);
@@ -154,7 +155,7 @@ public class ReservaIncidenteService {
         return reserva;
     }
 
-    public Reserva cancelarReserva(String reservaId, String usuarioId) {
+    public Reserva cancelarReserva(String reservaId, String usuarioId, String ipOrigen, String dispositivo) {
         Reserva reserva = buscarPorUsuario(reservaId, usuarioId);
         if ("CANCELADA".equals(reserva.getEstado())) {
             throw new IllegalStateException("La reserva ya está cancelada.");
@@ -172,7 +173,7 @@ public class ReservaIncidenteService {
                     codigoMfaRepository.save(codigo);
                 });
         Reserva cancelada = reservaRepository.save(reserva);
-        authService.registrarLog("RESERVA_CANCELADA", "BAJA", usuarioId, "127.0.0.1", "Web",
+        authService.registrarLog("RESERVA_CANCELADA", "BAJA", usuarioId, ipOrigen, dispositivo,
                 "Reserva " + reserva.getCodigoReserva() + " cancelada en demostración; no hay reembolso real.");
         return cancelada;
     }
@@ -185,7 +186,7 @@ public class ReservaIncidenteService {
         return hashActual.equals(reserva.getHashIntegridad());
     }
 
-    public Usuario simularPhishing(String usuarioId) {
+    public Usuario simularPhishing(String usuarioId, String ipOrigen, String dispositivo) {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
         usuario.setEstadoCuenta("BLOQUEADA_PHISHING");
@@ -193,12 +194,12 @@ public class ReservaIncidenteService {
         authService.invalidarCodigosPendientes(usuarioId);
         authService.revocarSesiones(usuarioId);
 
-        authService.registrarLog("ALERTA_PHISHING", "CRITICA", usuarioId, "185.220.101.4", "Dispositivo Desconocido",
+        authService.registrarLog("ALERTA_PHISHING", "CRITICA", usuarioId, ipOrigen, dispositivo,
                 "Acceso sospechoso detectado tras enlace de phishing. Cuenta bloqueada preventivamente.");
         return actualizado;
     }
 
-    public Reserva simularRansomware(String reservaId, String usuarioId) {
+    public Reserva simularRansomware(String reservaId, String usuarioId, String ipOrigen, String dispositivo) {
         Reserva reserva = reservaRepository.findById(reservaId)
                 .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
         verificarPropietario(reserva, usuarioId);
@@ -210,12 +211,12 @@ public class ReservaIncidenteService {
         // No se actualiza hashIntegridad a propósito para evidenciar la ruptura de integridad
         Reserva alterada = reservaRepository.save(reserva);
 
-        authService.registrarLog("SIMULACION_RANSOMWARE", "CRITICA", reserva.getUsuarioId(), "10.0.0.99", "Proceso Malicioso",
+        authService.registrarLog("SIMULACION_RANSOMWARE", "CRITICA", reserva.getUsuarioId(), ipOrigen, dispositivo,
                 "Alteración no autorizada detectada en reserva " + reserva.getCodigoReserva() + ". Hash de integridad inválido.");
         return alterada;
     }
 
-    public Reserva restaurarDesdeRespaldo(String reservaId, String usuarioId) {
+    public Reserva restaurarDesdeRespaldo(String reservaId, String usuarioId, String ipOrigen, String dispositivo) {
         Reserva reserva = reservaRepository.findById(reservaId)
                 .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
         verificarPropietario(reserva, usuarioId);
@@ -252,7 +253,7 @@ public class ReservaIncidenteService {
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
         Reserva restaurada = reservaRepository.save(reserva);
 
-        authService.registrarLog("RESTAURACION_RESPALDO", "ALTA", reserva.getUsuarioId(), "127.0.0.1", "Consola Admin",
+        authService.registrarLog("RESTAURACION_RESPALDO", "ALTA", reserva.getUsuarioId(), ipOrigen, dispositivo,
                 "Reserva " + reserva.getCodigoReserva() + " restaurada desde snapshot limpio e integridad restablecida.");
         return restaurada;
     }

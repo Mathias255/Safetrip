@@ -3,6 +3,7 @@ package com.safetrip.backend.controller;
 import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.service.ReservaIncidenteService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -23,12 +24,14 @@ public class IncidenteLogController {
     }
 
     @PostMapping("/phishing/{usuarioId}")
-    public ResponseEntity<?> simularPhishing(@PathVariable String usuarioId, Authentication authentication) {
+    public ResponseEntity<?> simularPhishing(@PathVariable String usuarioId, Authentication authentication,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         if (!authentication.getName().equals(usuarioId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
         }
         try {
-            Usuario u = incidenteService.simularPhishing(usuarioId);
+            Usuario u = incidenteService.simularPhishing(usuarioId, request.getRemoteAddr(), dispositivo);
             u.setPasswordHash(null);
             return ResponseEntity.ok(Map.of("mensaje", "Incidente de phishing simulado. Cuenta bloqueada.", "usuario", u));
         } catch (IllegalArgumentException e) {
@@ -37,9 +40,12 @@ public class IncidenteLogController {
     }
 
     @PostMapping("/ransomware/{reservaId}")
-    public ResponseEntity<?> simularRansomware(@PathVariable String reservaId, Authentication authentication) {
+    public ResponseEntity<?> simularRansomware(@PathVariable String reservaId, Authentication authentication,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         try {
-            Reserva r = incidenteService.simularRansomware(reservaId, authentication.getName());
+            Reserva r = incidenteService.simularRansomware(
+                    reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(Map.of("mensaje", "Simulación de ransomware ejecutada sobre la reserva.", "reserva", r));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
@@ -47,9 +53,12 @@ public class IncidenteLogController {
     }
 
     @PostMapping("/ransomware/{reservaId}/restaurar")
-    public ResponseEntity<?> restaurarRansomware(@PathVariable String reservaId, Authentication authentication) {
+    public ResponseEntity<?> restaurarRansomware(@PathVariable String reservaId, Authentication authentication,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         try {
-            Reserva r = incidenteService.restaurarDesdeRespaldo(reservaId, authentication.getName());
+            Reserva r = incidenteService.restaurarDesdeRespaldo(
+                    reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(Map.of("mensaje", "Reserva restaurada desde respaldo limpio.", "reserva", r));
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));

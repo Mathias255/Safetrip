@@ -20,12 +20,16 @@ public class AuthController {
     }
 
     @PostMapping("/registro")
-    public ResponseEntity<?> registrar(@RequestBody Map<String, String> body) {
+    public ResponseEntity<?> registrar(@RequestBody Map<String, String> body,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
         try {
             Usuario usuario = authService.registrar(
                     body.get("nombre"),
                     body.get("email"),
-                    body.get("password")
+                    body.get("password"),
+                    request.getRemoteAddr(),
+                    dispositivo
             );
             usuario.setPasswordHash(null); // Nunca devolver el hash de contraseña
             return ResponseEntity.status(HttpStatus.CREATED).body(usuario);
@@ -36,7 +40,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> body,
-                                   @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+                                   @RequestHeader(value = "User-Agent", required = false) String dispositivo,
                                    HttpServletRequest request) {
         try {
             Map<String, Object> resultado = authService.iniciarSesion(
@@ -55,7 +59,7 @@ public class AuthController {
 
     @PostMapping("/verificar-mfa")
     public ResponseEntity<?> verificarMfa(@RequestBody Map<String, String> body,
-                                        @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+                                        @RequestHeader(value = "User-Agent", required = false) String dispositivo,
                                         HttpServletRequest request) {
         try {
             Map<String, Object> resultado = authService.verificarMfa(
@@ -77,7 +81,7 @@ public class AuthController {
 
     @PostMapping("/restablecer-clave")
     public ResponseEntity<?> restablecerClave(@RequestBody Map<String, String> body,
-            @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
             HttpServletRequest request) {
         try {
             authService.restablecerPassword(body.get("email"), body.get("codigo"), body.get("nuevaPassword"),
