@@ -9,6 +9,7 @@ import com.safetrip.backend.repository.UsuarioRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +19,7 @@ import java.util.Map;
 @Service
 public class AuthService {
 
+    private static final String HASH_CONTRASENA_FALSA = new BCryptPasswordEncoder().encode("safetrip-usuario-inexistente");
     private final UsuarioRepository usuarioRepository;
     private final CodigoMfaRepository codigoMfaRepository;
     private final LogSeguridadRepository logSeguridadRepository;
@@ -51,7 +53,7 @@ public class AuthService {
 
         email = email.trim().toLowerCase();
         if (usuarioRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("El correo ya está registrado.");
+            throw new IllegalArgumentException("No se pudo completar el registro.");
         }
 
         Usuario usuario = new Usuario();
@@ -76,8 +78,11 @@ public class AuthService {
             throw new IllegalArgumentException("Credenciales inválidas.");
         }
         email = email.trim().toLowerCase();
-        Usuario usuario = usuarioRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas."));
+        Usuario usuario = usuarioRepository.findByEmail(email).orElse(null);
+        if (usuario == null) {
+            passwordEncoder.matches(password, HASH_CONTRASENA_FALSA);
+            throw new IllegalArgumentException("Credenciales inválidas.");
+        }
 
         if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
             registrarLog("INTENTO_ACCESO_BLOQUEADO", "ALTA", usuario.getId(), ipOrigen, dispositivo,
@@ -85,8 +90,14 @@ public class AuthService {
             throw new IllegalStateException("Cuenta bloqueada por alerta de phishing. Requiere recuperación.");
         }
 
-        if (usuario.getBloqueadaHasta() != null && usuario.getBloqueadaHasta().isAfter(Instant.now())) {
-            throw new IllegalStateException("Cuenta bloqueada temporalmente por múltiples intentos fallidos.");
+        if (usuario.getBloqueadaHasta() != null) {
+            if (usuario.getBloqueadaHasta().isAfter(Instant.now())) {
+                throw new IllegalStateException("Cuenta bloqueada temporalmente por múltiples intentos fallidos.");
+            }
+            usuario.setIntentosFallidos(0);
+            usuario.setEstadoCuenta("ACTIVA");
+            usuario.setBloqueadaHasta(null);
+            usuarioRepository.save(usuario);
         }
 
         if (!passwordEncoder.matches(password, usuario.getPasswordHash())) {
@@ -99,13 +110,13 @@ public class AuthService {
                 usuarioRepository.save(usuario);
                 registrarLog("BLOQUEO_CUENTA", "ALTA", usuario.getId(), ipOrigen, dispositivo,
                         "Cuenta bloqueada 5 minutos tras 3 intentos fallidos");
-                throw new IllegalStateException("Cuenta bloqueada por 5 minutos tras 3 intentos fallidos.");
+                throw new IllegalStateException("Credenciales inválidas.");
             }
 
             usuarioRepository.save(usuario);
             registrarLog("INTENTO_FALLIDO", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
                     "Contraseña incorrecta (intento " + intentos + " de 3)");
-            throw new IllegalArgumentException("Credenciales inválidas. Intentos: " + intentos + "/3");
+            throw new IllegalArgumentException("Credenciales inválidas.");
         }
 
         usuario.setIntentosFallidos(0);

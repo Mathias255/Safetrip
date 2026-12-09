@@ -10,11 +10,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -91,5 +94,70 @@ class AuthServiceTests {
 
         assertEquals(conocido.keySet(), desconocido.keySet());
         assertEquals(6, ((String) desconocido.get("codigoOtpSimulado")).length());
+    }
+
+    @Test
+    void accesoInexistenteYContrasenaIncorrectaUsanElMismoMensaje() {
+        Usuario usuario = usuarioParaLogin();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByEmail("nadie@example.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.matches("clave-incorrecta", usuario.getPasswordHash())).thenReturn(false);
+
+        var usuarioInexistente = assertThrows(IllegalArgumentException.class,
+                () -> service.iniciarSesion("nadie@example.com", "clave-incorrecta", "ip", "test"));
+        var claveIncorrecta = assertThrows(IllegalArgumentException.class,
+                () -> service.iniciarSesion("ana@example.com", "clave-incorrecta", "ip", "test"));
+
+        assertEquals("Credenciales inválidas.", usuarioInexistente.getMessage());
+        assertEquals(usuarioInexistente.getMessage(), claveIncorrecta.getMessage());
+        org.mockito.ArgumentCaptor<String> hashFalso = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(passwordEncoder, times(2))
+                .matches(org.mockito.ArgumentMatchers.eq("clave-incorrecta"), hashFalso.capture());
+        assertTrue(hashFalso.getAllValues().stream().anyMatch(hash -> hash.startsWith("$2a$")));
+    }
+
+    @Test
+    void reiniciaIntentosAlVencerBloqueoAntesDeComprobarLaSiguienteClave() {
+        Usuario usuario = usuarioParaLogin();
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(usuario));
+        when(passwordEncoder.matches("clave-incorrecta", "hash-guardado")).thenReturn(false);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.iniciarSesion("ana@example.com", "clave-incorrecta", "ip", "test"));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.iniciarSesion("ana@example.com", "clave-incorrecta", "ip", "test"));
+        assertThrows(IllegalStateException.class,
+                () -> service.iniciarSesion("ana@example.com", "clave-incorrecta", "ip", "test"));
+        assertEquals(3, usuario.getIntentosFallidos());
+
+        usuario.setBloqueadaHasta(Instant.now().minusSeconds(1));
+        var siguienteIntento = assertThrows(IllegalArgumentException.class,
+                () -> service.iniciarSesion("ana@example.com", "clave-incorrecta", "ip", "test"));
+
+        assertEquals("Credenciales inválidas.", siguienteIntento.getMessage());
+        assertEquals(1, usuario.getIntentosFallidos());
+        assertEquals("ACTIVA", usuario.getEstadoCuenta());
+        assertEquals(null, usuario.getBloqueadaHasta());
+    }
+
+    @Test
+    void registroDuplicadoUsaRespuestaGenerica() {
+        when(usuarioRepository.existsByEmail("ana@example.com")).thenReturn(true);
+
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> service.registrar("Ana", "ana@example.com", "SafeTrip2026!Clave"));
+
+        assertEquals("No se pudo completar el registro.", error.getMessage());
+    }
+
+    private Usuario usuarioParaLogin() {
+        Usuario usuario = new Usuario();
+        usuario.setId("usuario-1");
+        usuario.setEmail("ana@example.com");
+        usuario.setPasswordHash("hash-guardado");
+        usuario.setEstadoCuenta("ACTIVA");
+        usuario.setIntentosFallidos(0);
+        return usuario;
     }
 }
