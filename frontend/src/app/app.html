@@ -352,18 +352,24 @@
         <div class="button-row"><button class="outline-button" (click)="cargarLogs()" [disabled]="cargando.logs"><span *ngIf="cargando.logs" class="spinner" aria-hidden="true"></span>{{ cargando.logs ? 'Actualizando…' : 'Actualizar' }}</button><button class="primary-button" (click)="exportarBitacora()">Exportar CSV</button></div>
       </div>
       <div class="log-filters">
-        <label>Tipo<select [(ngModel)]="filtroTipoLog" name="filtroTipoLog"><option value="">Todos</option><option *ngFor="let tipo of tiposLog" [value]="tipo">{{ tipo }}</option></select></label>
-        <label>Desde<input type="date" [(ngModel)]="filtroFechaDesde" name="filtroFechaDesde" /></label>
-        <label>Hasta<input type="date" [(ngModel)]="filtroFechaHasta" name="filtroFechaHasta" /></label>
+        <label class="log-search">Buscar texto<input type="search" [(ngModel)]="busquedaLog" name="busquedaLog" (ngModelChange)="reiniciarPaginaLog()" placeholder="Evento, detalle, dispositivo…" /></label>
+        <label>Tipo<select [(ngModel)]="filtroTipoLog" name="filtroTipoLog" (ngModelChange)="reiniciarPaginaLog()"><option value="">Todos</option><option *ngFor="let tipo of tiposLog" [value]="tipo">{{ etiquetaEvento(tipo) }}</option></select></label>
+        <label>Desde<input type="date" [(ngModel)]="filtroFechaDesde" name="filtroFechaDesde" (ngModelChange)="reiniciarPaginaLog()" /></label>
+        <label>Hasta<input type="date" [(ngModel)]="filtroFechaHasta" name="filtroFechaHasta" (ngModelChange)="reiniciarPaginaLog()" /></label>
       </div>
       <div class="log-list" *ngIf="cargando.logs" aria-label="Cargando bitácora">
         <article *ngFor="let item of [1, 2, 3]" class="skeleton-row"><div class="skeleton skeleton-icon"></div><div class="skeleton-copy"><div class="skeleton skeleton-line medium"></div><div class="skeleton skeleton-line"></div></div></article>
       </div>
       <div class="log-list" *ngIf="!cargando.logs">
-        <article class="log-item" *ngFor="let log of logsFiltrados"><span class="log-dot" [class.critical]="log.severidad === 'CRITICA'"></span>
-          <div><strong>{{ etiquetaEvento(log.tipoEvento) }}</strong><p>{{ log.detalle }}</p><small>{{ dispositivoLegible(log.dispositivo) }} · {{ etiquetaIp(log.ipOrigen) }} · {{ log.fechaEvento | date:'short' }}</small></div><span class="severity-badge" [ngClass]="claseSeveridad(log.severidad)">{{ etiquetaSeveridad(log.severidad) }}</span>
+        <article class="log-item" *ngFor="let log of logsPaginados"><span class="log-dot" [class.critical]="log.severidad === 'CRITICA'" aria-hidden="true"></span>
+          <div><strong>{{ etiquetaEvento(log.tipoEvento) }}</strong><p>{{ log.detalle }}</p><small>{{ dispositivoLegible(log.dispositivo) }} · {{ etiquetaIp(log.ipOrigen) }} · <time [attr.title]="fechaExacta(log.fechaEvento)" [attr.aria-label]="'Fecha exacta: ' + fechaExacta(log.fechaEvento)">{{ fechaRelativa(log.fechaEvento) }}</time></small></div><span class="severity-badge" [ngClass]="claseSeveridad(log.severidad)">{{ etiquetaSeveridad(log.severidad) }}</span>
         </article>
         <p *ngIf="logsFiltrados.length === 0" class="empty-state">No hay eventos con esos filtros.</p>
+        <nav *ngIf="logsFiltrados.length > eventosPorPagina" class="log-pagination" aria-label="Paginación de bitácora">
+          <button type="button" class="outline-button" (click)="cambiarPaginaLog(-1)" [disabled]="paginaLog === 1">Anterior</button>
+          <span>Página {{ paginaLog }} de {{ paginasLog }}</span>
+          <button type="button" class="outline-button" (click)="cambiarPaginaLog(1)" [disabled]="paginaLog === paginasLog">Siguiente</button>
+        </nav>
       </div>
     </section>
   </main>

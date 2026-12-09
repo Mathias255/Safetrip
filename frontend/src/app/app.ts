@@ -93,6 +93,9 @@ export class App implements OnDestroy {
   filtroTipoLog = '';
   filtroFechaDesde = '';
   filtroFechaHasta = '';
+  busquedaLog = '';
+  paginaLog = 1;
+  readonly eventosPorPagina = 10;
   filtroDestino = '';
   filtroTipoServicio: 'TODOS' | TipoServicio = 'TODOS';
   filtroFechaViaje = '';
@@ -145,12 +148,35 @@ export class App implements OnDestroy {
   }
 
   get logsFiltrados(): any[] {
+    const consulta = this.busquedaLog.trim().toLocaleLowerCase('es-EC');
     return this.logs.filter(log => {
       const fecha = String(log.fechaEvento || '').slice(0, 10);
+      const texto = [
+        this.etiquetaEvento(log.tipoEvento), log.tipoEvento, log.detalle,
+        log.dispositivo, log.ipOrigen, this.etiquetaSeveridad(log.severidad)
+      ].join(' ').toLocaleLowerCase('es-EC');
       return (!this.filtroTipoLog || log.tipoEvento === this.filtroTipoLog)
         && (!this.filtroFechaDesde || fecha >= this.filtroFechaDesde)
-        && (!this.filtroFechaHasta || fecha <= this.filtroFechaHasta);
-    });
+        && (!this.filtroFechaHasta || fecha <= this.filtroFechaHasta)
+        && (!consulta || texto.includes(consulta));
+    }).sort((a, b) => Date.parse(b.fechaEvento) - Date.parse(a.fechaEvento));
+  }
+
+  get logsPaginados(): any[] {
+    const inicio = (this.paginaLog - 1) * this.eventosPorPagina;
+    return this.logsFiltrados.slice(inicio, inicio + this.eventosPorPagina);
+  }
+
+  get paginasLog(): number {
+    return Math.max(1, Math.ceil(this.logsFiltrados.length / this.eventosPorPagina));
+  }
+
+  cambiarPaginaLog(delta: number): void {
+    this.paginaLog = Math.min(this.paginasLog, Math.max(1, this.paginaLog + delta));
+  }
+
+  reiniciarPaginaLog(): void {
+    this.paginaLog = 1;
   }
 
   get tiposLog(): string[] {
@@ -252,6 +278,16 @@ export class App implements OnDestroy {
     const horas = Math.floor(minutos / 60);
     if (horas < 24) return `hace ${horas} h`;
     return `hace ${Math.floor(horas / 24)} d`;
+  }
+
+  fechaExacta(fecha: string): string {
+    const instante = new Date(fecha);
+    if (Number.isNaN(instante.getTime())) return 'Fecha no disponible';
+    return new Intl.DateTimeFormat('es-EC', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'America/Guayaquil'
+    }).format(instante);
   }
 
   private resumenAlerta(tipo: string, cantidad: number, fecha: string): string {
@@ -702,7 +738,10 @@ export class App implements OnDestroy {
     if (!this.usuarioActual) return;
     this.cargando.logs = true;
     this.api.listarLogs().pipe(finalize(() => this.cargando.logs = false)).subscribe({
-      next: data => this.logs = data,
+      next: data => {
+        this.logs = data;
+        this.reiniciarPaginaLog();
+      },
       error: err => this.error = this.mensajeError(err, 'No se pudo cargar la bitácora.')
     });
   }

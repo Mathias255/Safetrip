@@ -124,4 +124,23 @@ describe('App', () => {
       vi.useRealTimers();
     }
   });
+
+  it('searches and paginates the filtered security log in groups of ten', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.logs = Array.from({ length: 12 }, (_, index) => ({
+      tipoEvento: 'LOGIN_EXITOSO',
+      severidad: 'BAJA',
+      detalle: index === 0 ? 'Acceso desde Quito' : `Acceso de prueba ${index}`,
+      fechaEvento: new Date(Date.UTC(2026, 11, 1, 0, index)).toISOString(),
+    }));
+
+    expect(app.logsPaginados).toHaveLength(10);
+    app.cambiarPaginaLog(1);
+    expect(app.logsPaginados).toHaveLength(2);
+    app.busquedaLog = 'Quito';
+    app.reiniciarPaginaLog();
+
+    expect(app.logsFiltrados).toHaveLength(1);
+    expect(app.logsPaginados[0].detalle).toBe('Acceso desde Quito');
+  });
 });
