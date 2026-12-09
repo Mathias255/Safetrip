@@ -1,0 +1,290 @@
+package com.safetrip.backend.service;
+
+import com.safetrip.backend.model.CodigoMfa;
+import com.safetrip.backend.model.LogSeguridad;
+import com.safetrip.backend.model.Usuario;
+import com.safetrip.backend.repository.CodigoMfaRepository;
+import com.safetrip.backend.repository.LogSeguridadRepository;
+import com.safetrip.backend.repository.UsuarioRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
+
+@Service
+public class AuthService {
+
+    private final UsuarioRepository usuarioRepository;
+    private final CodigoMfaRepository codigoMfaRepository;
+    private final LogSeguridadRepository logSeguridadRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final SesionSeguraService sessionService;
+    private final SecureRandom random = new SecureRandom();
+
+    public AuthService(UsuarioRepository usuarioRepository,
+                       CodigoMfaRepository codigoMfaRepository,
+                       LogSeguridadRepository logSeguridadRepository,
+                       PasswordEncoder passwordEncoder,
+                       SesionSeguraService sessionService) {
+        this.usuarioRepository = usuarioRepository;
+        this.codigoMfaRepository = codigoMfaRepository;
+        this.logSeguridadRepository = logSeguridadRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.sessionService = sessionService;
+    }
+
+    public Usuario registrar(String nombre, String email, String password) {
+        if (nombre == null || nombre.isBlank() || nombre.length() > 100) {
+            throw new IllegalArgumentException("Ingresa un nombre válido.");
+        }
+        if (email == null || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("Ingresa un correo electrónico válido.");
+        }
+        validarContrasena(password);
+
+        email = email.trim().toLowerCase();
+        if (usuarioRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("El correo ya está registrado.");
+        }
+
+        Usuario usuario = new Usuario();
+        usuario.setNombre(nombre.trim());
+        usuario.setEmail(email);
+        usuario.setPasswordHash(passwordEncoder.encode(password));
+        usuario.setMfaHabilitado(true);
+        usuario.setMetodoMfa("OTP_EMAIL");
+        usuario.setIntentosFallidos(0);
+        usuario.setEstadoCuenta("ACTIVA");
+        usuario.setBloqueadaHasta(null);
+        usuario.setUltimoCambioClave(Instant.now());
+        usuario.setCreadoEn(Instant.now());
+
+        Usuario guardado = usuarioRepository.save(usuario);
+        registrarLog("REGISTRO_USUARIO", "BAJA", guardado.getId(), "127.0.0.1", "Web", "Cuenta creada con MFA activo");
+        return guardado;
+    }
+
+    public Map<String, Object> iniciarSesion(String email, String password, String ipOrigen, String dispositivo) {
+        if (email == null || password == null) {
+            throw new IllegalArgumentException("Credenciales inválidas.");
+        }
+        email = email.trim().toLowerCase();
+        Usuario usuario = usuarioRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas."));
+
+        if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
+            registrarLog("INTENTO_ACCESO_BLOQUEADO", "ALTA", usuario.getId(), ipOrigen, dispositivo,
+                    "Acceso rechazado: cuenta bloqueada por incidente de phishing");
+            throw new IllegalStateException("Cuenta bloqueada por alerta de phishing. Requiere recuperación.");
+        }
+
+        if (usuario.getBloqueadaHasta() != null && usuario.getBloqueadaHasta().isAfter(Instant.now())) {
+            throw new IllegalStateException("Cuenta bloqueada temporalmente por múltiples intentos fallidos.");
+        }
+
+        if (!passwordEncoder.matches(password, usuario.getPasswordHash())) {
+            int intentos = usuario.getIntentosFallidos() + 1;
+            usuario.setIntentosFallidos(intentos);
+
+            if (intentos >= 3) {
+                usuario.setEstadoCuenta("BLOQUEADA_INTENTOS");
+                usuario.setBloqueadaHasta(Instant.now().plus(5, ChronoUnit.MINUTES));
+                usuarioRepository.save(usuario);
+                registrarLog("BLOQUEO_CUENTA", "ALTA", usuario.getId(), ipOrigen, dispositivo,
+                        "Cuenta bloqueada 5 minutos tras 3 intentos fallidos");
+                throw new IllegalStateException("Cuenta bloqueada por 5 minutos tras 3 intentos fallidos.");
+            }
+
+            usuarioRepository.save(usuario);
+            registrarLog("INTENTO_FALLIDO", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
+                    "Contraseña incorrecta (intento " + intentos + " de 3)");
+            throw new IllegalArgumentException("Credenciales inválidas. Intentos: " + intentos + "/3");
+        }
+
+        usuario.setIntentosFallidos(0);
+        usuario.setEstadoCuenta("ACTIVA");
+        usuario.setBloqueadaHasta(null);
+        usuarioRepository.save(usuario);
+
+        invalidarCodigosPendientes(usuario.getId());
+        String codigoOtp = generarYGuardarOtp(usuario.getId(), "LOGIN");
+        registrarLog("MFA_GENERADO", "BAJA", usuario.getId(), ipOrigen, dispositivo,
+                "Credenciales válidas. OTP generado para segundo factor.");
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("requiereMfa", true);
+        respuesta.put("usuarioId", usuario.getId());
+        respuesta.put("mensaje", "Ingresa el código OTP de 6 dígitos.");
+        respuesta.put("codigoOtpSimulado", codigoOtp); // Útil para mostrarlo en pantalla durante la demo
+        return respuesta;
+    }
+
+    public Map<String, Object> verificarMfa(String usuarioId, String codigoIngresado, String ipOrigen, String dispositivo) {
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+
+        if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
+            throw new IllegalStateException("Cuenta bloqueada por alerta de phishing. Requiere recuperación.");
+        }
+        if (usuario.getBloqueadaHasta() != null && usuario.getBloqueadaHasta().isAfter(Instant.now())) {
+            throw new IllegalStateException("Cuenta bloqueada temporalmente por múltiples intentos fallidos.");
+        }
+
+        CodigoMfa codigoMfa = codigoMfaRepository
+                .findTopByUsuarioIdAndPropositoAndUsadoFalseOrderByCreadoEnDesc(usuarioId, "LOGIN")
+                .orElseThrow(() -> new IllegalStateException("No hay un código MFA pendiente."));
+
+        if (codigoMfa.getExpiraEn().isBefore(Instant.now())) {
+            registrarLog("MFA_EXPIRADO", "MEDIA", usuarioId, ipOrigen, dispositivo, "Intento con código OTP vencido");
+            throw new IllegalStateException("El código OTP ha expirado.");
+        }
+
+        if (!passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+            int intentos = codigoMfa.getIntentosFallidos() + 1;
+            codigoMfa.setIntentosFallidos(intentos);
+            if (intentos >= 3) {
+                codigoMfa.setUsado(true);
+            }
+            codigoMfaRepository.save(codigoMfa);
+            registrarLog("MFA_FALLIDO", "ALTA", usuarioId, ipOrigen, dispositivo, "Código OTP incorrecto");
+            throw new IllegalArgumentException(intentos >= 3
+                    ? "Código OTP invalidado tras 3 intentos. Inicia sesión para solicitar otro."
+                    : "Código OTP incorrecto. Intentos: " + intentos + "/3");
+        }
+
+        codigoMfa.setUsado(true);
+        codigoMfaRepository.save(codigoMfa);
+
+        registrarLog("LOGIN_EXITOSO", "BAJA", usuarioId, ipOrigen, dispositivo, "Acceso concedido tras validación MFA");
+        SesionSeguraService.SesionCreada sesion = sessionService.crear(usuarioId, dispositivo, ipOrigen);
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("autenticado", true);
+        respuesta.put("usuarioId", usuario.getId());
+        respuesta.put("nombre", usuario.getNombre());
+        respuesta.put("email", usuario.getEmail());
+        respuesta.put("token", sesion.token());
+        respuesta.put("sesionId", sesion.sesion().getId());
+        respuesta.put("expiraEn", sesion.sesion().getExpiraEn());
+        return respuesta;
+    }
+
+    public Map<String, Object> solicitarRecuperacion(String email) {
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("mensaje", "Si el correo está registrado, recibirás un código de recuperación.");
+        if (email == null || email.isBlank()) return respuesta;
+
+        usuarioRepository.findByEmail(email.trim().toLowerCase()).ifPresent(usuario -> {
+            invalidarCodigosPendientes(usuario.getId(), "RECUPERACION");
+            respuesta.put("codigoOtpSimulado", generarYGuardarOtp(usuario.getId(), "RECUPERACION"));
+        });
+        return respuesta;
+    }
+
+    public void restablecerPassword(String email, String codigoIngresado, String nuevaPassword,
+                                   String ipOrigen, String dispositivo) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("Ingresa el correo de la cuenta.");
+        }
+        validarContrasena(nuevaPassword);
+        Usuario usuario = usuarioRepository.findByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new IllegalArgumentException("Código o correo inválido."));
+        CodigoMfa codigoMfa = codigoMfaRepository
+                .findTopByUsuarioIdAndPropositoAndUsadoFalseOrderByCreadoEnDesc(usuario.getId(), "RECUPERACION")
+                .orElseThrow(() -> new IllegalArgumentException("No hay un código de recuperación pendiente."));
+        if (codigoMfa.getExpiraEn().isBefore(Instant.now())) {
+            codigoMfa.setUsado(true);
+            codigoMfaRepository.save(codigoMfa);
+            throw new IllegalArgumentException("El código OTP ha expirado.");
+        }
+        if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+            int intentos = codigoMfa.getIntentosFallidos() + 1;
+            codigoMfa.setIntentosFallidos(intentos);
+            if (intentos >= 3) codigoMfa.setUsado(true);
+            codigoMfaRepository.save(codigoMfa);
+            throw new IllegalArgumentException(intentos >= 3
+                    ? "Código invalidado tras 3 intentos. Solicita uno nuevo."
+                    : "Código incorrecto. Intentos: " + intentos + "/3");
+        }
+
+        codigoMfa.setUsado(true);
+        codigoMfaRepository.save(codigoMfa);
+        usuario.setPasswordHash(passwordEncoder.encode(nuevaPassword));
+        usuario.setUltimoCambioClave(Instant.now());
+        usuario.setIntentosFallidos(0);
+        usuario.setBloqueadaHasta(null);
+        usuario.setEstadoCuenta("ACTIVA");
+        usuarioRepository.save(usuario);
+        invalidarCodigosPendientes(usuario.getId());
+        revocarSesiones(usuario.getId());
+        registrarLog("CLAVE_RESTABLECIDA", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
+                "Credenciales restablecidas mediante OTP; sesiones anteriores revocadas.");
+    }
+
+    public String generarYGuardarOtp(String usuarioId, String proposito) {
+        return generarYGuardarOtp(usuarioId, proposito, null);
+    }
+
+    public String generarYGuardarOtp(String usuarioId, String proposito, String recursoId) {
+        String codigoPlano = String.format("%06d", random.nextInt(1_000_000));
+        CodigoMfa mfa = new CodigoMfa();
+        mfa.setUsuarioId(usuarioId);
+        mfa.setRecursoId(recursoId);
+        mfa.setCodigoHash(passwordEncoder.encode(codigoPlano));
+        mfa.setProposito(proposito);
+        mfa.setExpiraEn(Instant.now().plus(5, ChronoUnit.MINUTES));
+        mfa.setUsado(false);
+        mfa.setCreadoEn(Instant.now());
+        codigoMfaRepository.save(mfa);
+        return codigoPlano;
+    }
+
+    public void invalidarCodigosPendientes(String usuarioId) {
+        var codigosPendientes = codigoMfaRepository.findAllByUsuarioIdAndUsadoFalse(usuarioId);
+        codigosPendientes.forEach(codigo -> codigo.setUsado(true));
+        if (!codigosPendientes.isEmpty()) {
+            codigoMfaRepository.saveAll(codigosPendientes);
+        }
+    }
+
+    public void invalidarCodigosPendientes(String usuarioId, String proposito) {
+        var codigosPendientes = codigoMfaRepository
+                .findAllByUsuarioIdAndPropositoAndUsadoFalse(usuarioId, proposito);
+        codigosPendientes.forEach(codigo -> codigo.setUsado(true));
+        if (!codigosPendientes.isEmpty()) {
+            codigoMfaRepository.saveAll(codigosPendientes);
+        }
+    }
+
+    public void revocarSesiones(String usuarioId) {
+        sessionService.cerrarTodas(usuarioId);
+    }
+
+    public void registrarLog(String tipoEvento, String severidad, String usuarioId,
+                             String ipOrigen, String dispositivo, String detalle) {
+        LogSeguridad log = new LogSeguridad();
+        log.setTipoEvento(tipoEvento);
+        log.setSeveridad(severidad);
+        log.setUsuarioId(usuarioId);
+        log.setIpOrigen(ipOrigen != null ? ipOrigen : "127.0.0.1");
+        log.setDispositivo(dispositivo != null ? dispositivo : "Navegador Web");
+        log.setDetalle(detalle);
+        log.setFechaEvento(Instant.now());
+        logSeguridadRepository.save(log);
+    }
+
+    private void validarContrasena(String password) {
+        if (password == null || password.length() < 12
+                || !password.matches(".*[A-Z].*")
+                || !password.matches(".*[a-z].*")
+                || !password.matches(".*\\d.*")
+                || !password.matches(".*[^A-Za-z0-9].*")) {
+            throw new IllegalArgumentException(
+                    "La contraseña debe tener 12 caracteres e incluir mayúscula, minúscula, número y símbolo.");
+        }
+    }
+}

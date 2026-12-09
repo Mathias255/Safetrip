@@ -1,0 +1,264 @@
+package com.safetrip.backend.service;
+
+import com.safetrip.backend.model.Reserva;
+import com.safetrip.backend.model.Usuario;
+import com.safetrip.backend.model.CodigoMfa;
+import com.safetrip.backend.repository.CodigoMfaRepository;
+import com.safetrip.backend.repository.ReservaRepository;
+import com.safetrip.backend.repository.UsuarioRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+@Service
+public class ReservaIncidenteService {
+
+    private final ReservaRepository reservaRepository;
+    private final UsuarioRepository usuarioRepository;
+    private final CodigoMfaRepository codigoMfaRepository;
+    private final AuthService authService;
+    private final PasswordEncoder passwordEncoder;
+
+    public ReservaIncidenteService(ReservaRepository reservaRepository,
+                                   UsuarioRepository usuarioRepository,
+                                   CodigoMfaRepository codigoMfaRepository,
+                                   AuthService authService,
+                                   PasswordEncoder passwordEncoder) {
+        this.reservaRepository = reservaRepository;
+        this.usuarioRepository = usuarioRepository;
+        this.codigoMfaRepository = codigoMfaRepository;
+        this.authService = authService;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    public List<Reserva> listarPorUsuario(String usuarioId) {
+        return reservaRepository.findByUsuarioId(usuarioId);
+    }
+
+    public Map<String, Object> crearReserva(Reserva reserva) {
+        if (reserva.getUsuarioId() == null || !usuarioRepository.existsById(reserva.getUsuarioId())) {
+            throw new IllegalArgumentException("Usuario no encontrado.");
+        }
+        if (reserva.getDestino() == null || reserva.getDestino().isBlank()
+                || reserva.getMonto() <= 0 || reserva.getCodigoReserva() == null
+                || reserva.getCodigoReserva().isBlank() || reserva.getFechaSalida() == null
+                || reserva.getFechaRegreso() == null || reserva.getFechaRegreso().isBefore(reserva.getFechaSalida())) {
+            throw new IllegalArgumentException("Completa destino, fechas, código y monto válido.");
+        }
+        if (reserva.getPasajeros() == null || reserva.getPasajeros().isEmpty()
+                || reserva.getPasajeros().size() > 8
+                || reserva.getPasajeros().stream().anyMatch(nombre -> nombre == null || nombre.isBlank())) {
+            throw new IllegalArgumentException("Agrega entre 1 y 8 pasajeros de prueba.");
+        }
+
+        reserva.setEstado("PENDIENTE_PAGO");
+        reserva.setActualizadoEn(Instant.now());
+        reserva.setRespaldoCreadoEn(Instant.now());
+        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+
+        Map<String, Object> backup = new HashMap<>();
+        backup.put("destino", reserva.getDestino());
+        backup.put("tipoServicio", reserva.getTipoServicio());
+        backup.put("proveedor", reserva.getProveedor());
+        backup.put("fechaSalida", reserva.getFechaSalida().toString());
+        backup.put("fechaRegreso", reserva.getFechaRegreso().toString());
+        backup.put("pasajeros", new ArrayList<>(reserva.getPasajeros()));
+        backup.put("monto", reserva.getMonto());
+        backup.put("estado", "CONFIRMADA");
+        reserva.setSnapshotRespaldo(backup);
+
+        Reserva guardada = reservaRepository.save(reserva);
+        String codigoOtp = authService.generarYGuardarOtp(guardada.getUsuarioId(), "PAGO", guardada.getId());
+        authService.registrarLog("RESERVA_PENDIENTE_PAGO", "BAJA", reserva.getUsuarioId(), "127.0.0.1", "Web",
+                "Reserva " + reserva.getCodigoReserva() + " pendiente de aprobación MFA del pago");
+        return Map.of("reserva", guardada, "requiereMfaPago", true, "codigoOtpSimulado", codigoOtp);
+    }
+
+    public Reserva confirmarPago(String reservaId, String usuarioId, String codigoIngresado,
+                                 String ipOrigen, String dispositivo) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
+        verificarPropietario(reserva, usuarioId);
+        if (!"PENDIENTE_PAGO".equals(reserva.getEstado())) {
+            throw new IllegalStateException("La reserva no tiene un pago pendiente de aprobación.");
+        }
+
+        CodigoMfa codigoMfa = codigoMfaRepository
+                .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(
+                        reserva.getUsuarioId(), "PAGO", reservaId)
+                .orElseThrow(() -> new IllegalStateException("No hay un OTP de pago pendiente."));
+        if (codigoMfa.getExpiraEn().isBefore(Instant.now())) {
+            codigoMfa.setUsado(true);
+            codigoMfaRepository.save(codigoMfa);
+            throw new IllegalStateException("El código OTP ha expirado.");
+        }
+        if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+            int intentos = codigoMfa.getIntentosFallidos() + 1;
+            codigoMfa.setIntentosFallidos(intentos);
+            if (intentos >= 3) {
+                codigoMfa.setUsado(true);
+            }
+            codigoMfaRepository.save(codigoMfa);
+            throw new IllegalArgumentException(intentos >= 3
+                    ? "OTP invalidado tras 3 intentos. Crea una nueva reserva para solicitar otro."
+                    : "Código OTP incorrecto. Intentos: " + intentos + "/3");
+        }
+
+        codigoMfa.setUsado(true);
+        codigoMfaRepository.save(codigoMfa);
+        reserva.setEstado("CONFIRMADA");
+        reserva.setActualizadoEn(Instant.now());
+        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        Reserva confirmada = reservaRepository.save(reserva);
+        authService.registrarLog("PAGO_APROBADO_MFA", "BAJA", reserva.getUsuarioId(), ipOrigen, dispositivo,
+                "Pago aprobado con MFA para la reserva " + reserva.getCodigoReserva());
+        return confirmada;
+    }
+
+    public Reserva buscarPorUsuario(String reservaId, String usuarioId) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
+        verificarPropietario(reserva, usuarioId);
+        return reserva;
+    }
+
+    public Reserva cancelarReserva(String reservaId, String usuarioId) {
+        Reserva reserva = buscarPorUsuario(reservaId, usuarioId);
+        if ("CANCELADA".equals(reserva.getEstado())) {
+            throw new IllegalStateException("La reserva ya está cancelada.");
+        }
+        reserva.setEstado("CANCELADA");
+        reserva.setActualizadoEn(Instant.now());
+        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        codigoMfaRepository
+                .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(usuarioId, "PAGO", reservaId)
+                .ifPresent(codigo -> {
+                    codigo.setUsado(true);
+                    codigoMfaRepository.save(codigo);
+                });
+        Reserva cancelada = reservaRepository.save(reserva);
+        authService.registrarLog("RESERVA_CANCELADA", "BAJA", usuarioId, "127.0.0.1", "Web",
+                "Reserva " + reserva.getCodigoReserva() + " cancelada en demostración; no hay reembolso real.");
+        return cancelada;
+    }
+
+    public boolean verificarIntegridad(String reservaId, String usuarioId) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
+        verificarPropietario(reserva, usuarioId);
+        String hashActual = calcularHashIntegridad(reserva);
+        return hashActual.equals(reserva.getHashIntegridad());
+    }
+
+    public Usuario simularPhishing(String usuarioId) {
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+        usuario.setEstadoCuenta("BLOQUEADA_PHISHING");
+        Usuario actualizado = usuarioRepository.save(usuario);
+        authService.invalidarCodigosPendientes(usuarioId);
+        authService.revocarSesiones(usuarioId);
+
+        authService.registrarLog("ALERTA_PHISHING", "CRITICA", usuarioId, "185.220.101.4", "Dispositivo Desconocido",
+                "Acceso sospechoso detectado tras enlace de phishing. Cuenta bloqueada preventivamente.");
+        return actualizado;
+    }
+
+    public Usuario recuperarCuentaPhishing(String usuarioId) {
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
+        usuario.setEstadoCuenta("ACTIVA");
+        usuario.setIntentosFallidos(0);
+        usuario.setBloqueadaHasta(null);
+        authService.revocarSesiones(usuarioId);
+        Usuario actualizado = usuarioRepository.save(usuario);
+
+        authService.registrarLog("RECUPERACION_CUENTA", "MEDIA", usuarioId, "127.0.0.1", "Web",
+                "Identidad revalidada; cuenta desbloqueada tras incidente de phishing.");
+        return actualizado;
+    }
+
+    public Reserva simularRansomware(String reservaId, String usuarioId) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
+        verificarPropietario(reserva, usuarioId);
+
+        reserva.setDestino("CIFRADO_POR_RANSOMWARE_###");
+        reserva.setMonto(99999.0);
+        reserva.setEstado("ALTERADA_INCIDENTE");
+        reserva.setActualizadoEn(Instant.now());
+        // No se actualiza hashIntegridad a propósito para evidenciar la ruptura de integridad
+        Reserva alterada = reservaRepository.save(reserva);
+
+        authService.registrarLog("SIMULACION_RANSOMWARE", "CRITICA", reserva.getUsuarioId(), "10.0.0.99", "Proceso Malicioso",
+                "Alteración no autorizada detectada en reserva " + reserva.getCodigoReserva() + ". Hash de integridad inválido.");
+        return alterada;
+    }
+
+    public Reserva restaurarDesdeRespaldo(String reservaId, String usuarioId) {
+        Reserva reserva = reservaRepository.findById(reservaId)
+                .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
+        verificarPropietario(reserva, usuarioId);
+
+        Map<String, Object> backup = reserva.getSnapshotRespaldo();
+        if (backup == null || backup.isEmpty()) {
+            throw new IllegalStateException("No existe respaldo limpio para esta reserva.");
+        }
+
+        reserva.setDestino((String) backup.get("destino"));
+        reserva.setTipoServicio((String) backup.get("tipoServicio"));
+        reserva.setProveedor((String) backup.get("proveedor"));
+        if (backup.get("fechaSalida") instanceof String fechaSalida) {
+            reserva.setFechaSalida(Instant.parse(fechaSalida));
+        }
+        if (backup.get("fechaRegreso") instanceof String fechaRegreso) {
+            reserva.setFechaRegreso(Instant.parse(fechaRegreso));
+        }
+        Object pasajeros = backup.get("pasajeros");
+        if (pasajeros instanceof List<?> lista) {
+            reserva.setPasajeros(lista.stream().map(String::valueOf).toList());
+        }
+        reserva.setMonto(((Number) backup.get("monto")).doubleValue());
+        reserva.setEstado("RESTAURADA");
+        reserva.setActualizadoEn(Instant.now());
+        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        Reserva restaurada = reservaRepository.save(reserva);
+
+        authService.registrarLog("RESTAURACION_RESPALDO", "ALTA", reserva.getUsuarioId(), "127.0.0.1", "Consola Admin",
+                "Reserva " + reserva.getCodigoReserva() + " restaurada desde snapshot limpio e integridad restablecida.");
+        return restaurada;
+    }
+
+    public String calcularHashIntegridad(Reserva r) {
+        try {
+            if (r.getTipoServicio() == null && r.getProveedor() == null && r.getFechaSalida() == null
+                    && r.getFechaRegreso() == null && r.getPasajeros() == null) {
+                String legacyDatos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|" + r.getMonto();
+                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                        .digest(legacyDatos.getBytes(StandardCharsets.UTF_8)));
+            }
+            String datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|"
+                    + r.getTipoServicio() + "|" + r.getProveedor() + "|" + r.getFechaSalida() + "|"
+                    + r.getFechaRegreso() + "|" + r.getPasajeros() + "|" + r.getMonto();
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(datos.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            throw new RuntimeException("Error al calcular hash SHA-256", e);
+        }
+    }
+
+    private void verificarPropietario(Reserva reserva, String usuarioId) {
+        if (!Objects.equals(reserva.getUsuarioId(), usuarioId)) {
+            throw new IllegalArgumentException("No tienes permiso para acceder a esta reserva.");
+        }
+    }
+}

@@ -1,0 +1,13 @@
+node_modules/
+**/node_modules/
+backend/target/
+frontend/dist/
+frontend/.angular/
+**/.env
+**/.env.*
+!**/.env.example
+*.log
+.vscode/
+.DS_Store
+Thumbs.db
+.github/modernize/.runtime/

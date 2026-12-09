@@ -1,0 +1,135 @@
+package com.safetrip.backend.service;
+
+import com.safetrip.backend.model.SesionSegura;
+import com.safetrip.backend.repository.SesionSeguraRepository;
+import org.springframework.stereotype.Service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Service
+public class SesionSeguraService {
+
+    private static final long MINUTOS_INACTIVIDAD = 15;
+    private static final long HORAS_MAXIMAS = 12;
+
+    private final SesionSeguraRepository repository;
+    private final SecureRandom secureRandom = new SecureRandom();
+
+    public SesionSeguraService(SesionSeguraRepository repository) {
+        this.repository = repository;
+    }
+
+    public SesionCreada crear(String usuarioId, String dispositivo, String ipOrigen) {
+        byte[] randomToken = new byte[32];
+        secureRandom.nextBytes(randomToken);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(randomToken);
+        Instant ahora = Instant.now();
+
+        SesionSegura sesion = new SesionSegura();
+        sesion.setUsuarioId(usuarioId);
+        sesion.setTokenHash(hashToken(token));
+        sesion.setDispositivo(limitar(dispositivo, 250));
+        sesion.setIpOrigen(limitar(ipOrigen, 64));
+        sesion.setCreadoEn(ahora);
+        sesion.setUltimoAccesoEn(ahora);
+        sesion.setExpiraEn(ahora.plus(HORAS_MAXIMAS, ChronoUnit.HOURS));
+        repository.save(sesion);
+        return new SesionCreada(token, sesion);
+    }
+
+    public Optional<SesionSegura> autenticar(String token) {
+        if (token == null || token.isBlank()) return Optional.empty();
+        Optional<SesionSegura> encontrada = repository.findByTokenHashAndRevocadaFalse(hashToken(token));
+        if (encontrada.isEmpty()) return Optional.empty();
+
+        SesionSegura sesion = encontrada.get();
+        Instant ahora = Instant.now();
+        if (sesion.getExpiraEn().isBefore(ahora)
+                || sesion.getUltimoAccesoEn().plus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES).isBefore(ahora)) {
+            sesion.setRevocada(true);
+            repository.save(sesion);
+            return Optional.empty();
+        }
+
+        sesion.setUltimoAccesoEn(ahora);
+        repository.save(sesion);
+        return Optional.of(sesion);
+    }
+
+    public void cerrar(String token) {
+        repository.findByTokenHashAndRevocadaFalse(hashToken(token)).ifPresent(sesion -> {
+            sesion.setRevocada(true);
+            repository.save(sesion);
+        });
+    }
+
+    public void cerrarOtras(String usuarioId, String tokenActual) {
+        String hashActual = hashToken(tokenActual);
+        repository.findByUsuarioIdAndRevocadaFalse(usuarioId).stream()
+                .filter(sesion -> !sesion.getTokenHash().equals(hashActual))
+                .forEach(sesion -> {
+                    sesion.setRevocada(true);
+                    repository.save(sesion);
+                });
+    }
+
+    public void cerrarTodas(String usuarioId) {
+        repository.findByUsuarioIdAndRevocadaFalse(usuarioId).forEach(sesion -> {
+            sesion.setRevocada(true);
+            repository.save(sesion);
+        });
+    }
+
+    public List<Map<String, Object>> listar(String usuarioId) {
+        Instant ahora = Instant.now();
+        return repository.findByUsuarioIdOrderByCreadoEnDesc(usuarioId).stream()
+                .peek(sesion -> {
+                    if (!sesion.isRevocada() && (sesion.getExpiraEn().isBefore(ahora)
+                            || sesion.getUltimoAccesoEn().plus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES).isBefore(ahora))) {
+                        sesion.setRevocada(true);
+                        repository.save(sesion);
+                    }
+                })
+                .map(sesion -> Map.<String, Object>of(
+                        "id", sesion.getId(),
+                        "dispositivo", sesion.getDispositivo(),
+                        "ipOrigen", sesion.getIpOrigen(),
+                        "ubicacionAproximada", esIpLocal(sesion.getIpOrigen())
+                                ? "Red local (demostración)" : "No disponible sin servicio de geolocalización",
+                        "creadoEn", sesion.getCreadoEn(),
+                        "ultimoAccesoEn", sesion.getUltimoAccesoEn(),
+                        "activa", !sesion.isRevocada()
+                ))
+                .toList();
+    }
+
+    private boolean esIpLocal(String ip) {
+        return ip == null || ip.equals("127.0.0.1") || ip.equals("::1") || ip.startsWith("192.168.")
+                || ip.startsWith("10.") || ip.startsWith("172.16.");
+    }
+
+    private String limitar(String valor, int maximo) {
+        if (valor == null) return "No disponible";
+        return valor.length() <= maximo ? valor : valor.substring(0, maximo);
+    }
+
+    private String hashToken(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo procesar la sesión.", e);
+        }
+    }
+
+    public record SesionCreada(String token, SesionSegura sesion) {}
+}

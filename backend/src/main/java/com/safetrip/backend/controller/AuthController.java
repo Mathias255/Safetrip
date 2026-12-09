@@ -1,0 +1,90 @@
+package com.safetrip.backend.controller;
+
+import com.safetrip.backend.model.Usuario;
+import com.safetrip.backend.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/registro")
+    public ResponseEntity<?> registrar(@RequestBody Map<String, String> body) {
+        try {
+            Usuario usuario = authService.registrar(
+                    body.get("nombre"),
+                    body.get("email"),
+                    body.get("password")
+            );
+            usuario.setPasswordHash(null); // Nunca devolver el hash de contraseña
+            return ResponseEntity.status(HttpStatus.CREATED).body(usuario);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody Map<String, String> body,
+                                   @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+                                   HttpServletRequest request) {
+        try {
+            Map<String, Object> resultado = authService.iniciarSesion(
+                    body.get("email"),
+                    body.get("password"),
+                    request.getRemoteAddr(),
+                    dispositivo
+            );
+            return ResponseEntity.ok(resultado);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/verificar-mfa")
+    public ResponseEntity<?> verificarMfa(@RequestBody Map<String, String> body,
+                                        @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+                                        HttpServletRequest request) {
+        try {
+            Map<String, Object> resultado = authService.verificarMfa(
+                    body.get("usuarioId"),
+                    body.get("codigo"),
+                    request.getRemoteAddr(),
+                    dispositivo
+            );
+            return ResponseEntity.ok(resultado);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/recuperar-clave")
+    public ResponseEntity<Map<String, Object>> solicitarRecuperacion(@RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(authService.solicitarRecuperacion(body.get("email")));
+    }
+
+    @PostMapping("/restablecer-clave")
+    public ResponseEntity<?> restablecerClave(@RequestBody Map<String, String> body,
+            @RequestHeader(value = "User-Agent", defaultValue = "Navegador Web") String dispositivo,
+            HttpServletRequest request) {
+        try {
+            authService.restablecerPassword(body.get("email"), body.get("codigo"), body.get("nuevaPassword"),
+                    request.getRemoteAddr(), dispositivo);
+            return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada. Inicia sesión nuevamente."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+}
