@@ -59,7 +59,12 @@
             <h2>{{ mostrarResultadosPublicos ? 'Ofertas que podrían gustarte' : 'Ofertas desde ' + busquedaPublica.origen }}</h2></div>
           <span class="safe-chip">Precios ficticios · USD</span>
         </div>
-        <div class="offer-grid">
+        <div class="offer-grid" *ngIf="cargando.ofertas" aria-label="Cargando ofertas">
+          <article *ngFor="let item of [1, 2, 3]" class="skeleton-card" aria-hidden="true">
+            <div class="skeleton skeleton-image"></div><div class="skeleton-copy"><div class="skeleton skeleton-line short"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line medium"></div></div>
+          </article>
+        </div>
+        <div class="offer-grid" *ngIf="!cargando.ofertas">
           <article *ngFor="let oferta of (mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas)" class="offer-card">
             <div class="offer-visual" [class.hotel]="oferta.tipoServicio === 'HOTEL'"><span>{{ oferta.tipoServicio === 'VUELO' ? '✈' : '⌂' }}</span><small>{{ oferta.tipoServicio }}</small></div>
             <div class="offer-copy"><p class="eyebrow">{{ oferta.destino }}</p><h3>{{ oferta.proveedor }}</h3><p>{{ oferta.descripcion }}</p>
@@ -85,14 +90,19 @@
       <button [class.active]="pestanaActiva === 'cuenta'" (click)="pestanaActiva = 'cuenta'; cargarSesiones(); cargarLogs()"><span>05</span> Mi cuenta</button>
     </nav>
 
-    <div *ngIf="mensaje && !authOpen" class="alert success" role="status">{{ mensaje }}</div>
-    <div *ngIf="error && !authOpen" class="alert failure" role="alert">{{ error }}</div>
+    <div *ngIf="error && !authOpen" class="alert failure" role="alert">
+      <span>{{ error }}</span><button type="button" class="alert-close" aria-label="Cerrar error" (click)="cerrarError()">×</button>
+    </div>
+    <div *ngIf="mensaje" class="toast" role="status" aria-live="polite">
+      <span>{{ mensaje }}</span><button type="button" aria-label="Cerrar notificación" (click)="mensaje = ''">×</button>
+    </div>
 
     <div *ngIf="authOpen && !usuarioActual" class="auth-backdrop" (click)="cerrarAcceso()">
       <section class="auth-dialog" role="dialog" aria-modal="true" aria-label="Acceso a SafeTrip" (click)="$event.stopPropagation()">
         <button type="button" class="modal-close" aria-label="Cerrar acceso" (click)="cerrarAcceso()">×</button>
-        <div *ngIf="mensaje" class="alert success" role="status">{{ mensaje }}</div>
-        <div *ngIf="error && !requiereMfa" class="alert failure" role="alert">{{ error }}</div>
+        <div *ngIf="error && !requiereMfa" class="alert failure" role="alert">
+          <span>{{ error }}</span><button type="button" class="alert-close" aria-label="Cerrar error" (click)="cerrarError()">×</button>
+        </div>
         <div class="content-grid">
       <div class="panel auth-panel">
         <ng-container *ngIf="modoRecuperacion === 'ninguno' && !requiereMfa">
@@ -121,7 +131,10 @@
             <ul *ngIf="modoRegistro" class="password-requirements" aria-label="Requisitos de contraseña">
               <li *ngFor="let requisito of requisitosPassword" [class.requirement-met]="requisito.cumple"><span aria-hidden="true">{{ requisito.cumple ? '✓' : '○' }}</span>{{ requisito.etiqueta }}</li>
             </ul>
-            <button type="submit" class="primary-button">{{ modoRegistro ? 'Crear cuenta segura' : 'Continuar' }} <span>→</span></button>
+            <button type="submit" class="primary-button" [disabled]="cargando.registro || cargando.login">
+              <span *ngIf="cargando.registro || cargando.login" class="spinner" aria-hidden="true"></span>
+              {{ cargando.registro || cargando.login ? 'Enviando…' : (modoRegistro ? 'Crear cuenta segura' : 'Continuar') }} <span *ngIf="!cargando.registro && !cargando.login">→</span>
+            </button>
           </form>
           <div class="auth-links">
             <button *ngIf="!modoRegistro" class="text-button switch-mode" (click)="correoRecuperacion = email; modoRecuperacion = 'solicitar'; limpiarAlertas()">¿Olvidaste tu contraseña?</button>
@@ -135,7 +148,7 @@
           <form class="form" (ngSubmit)="solicitarRecuperacion()">
             <label>Correo de la cuenta<input #correoRecoveryInput="ngModel" type="email" name="correoRecuperacion" [(ngModel)]="correoRecuperacion" required autocomplete="email" [class.invalid]="correoRecoveryInput.invalid && (correoRecoveryInput.touched || authSubmitted)" />
               <small *ngIf="correoRecoveryInput.invalid && (correoRecoveryInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa un correo válido.</small></label>
-            <button class="primary-button" type="submit">Solicitar OTP</button>
+            <button class="primary-button" type="submit" [disabled]="cargando.recuperacion"><span *ngIf="cargando.recuperacion" class="spinner" aria-hidden="true"></span>{{ cargando.recuperacion ? 'Solicitando…' : 'Solicitar OTP' }}</button>
           </form>
           <button class="text-button switch-mode" (click)="modoRecuperacion = 'ninguno'">Volver a iniciar sesión</button>
         </section>
@@ -152,7 +165,7 @@
                 <button type="button" class="password-toggle" [attr.aria-label]="mostrarPasswordNueva ? 'Ocultar contraseña' : 'Mostrar contraseña'" (click)="mostrarPasswordNueva = !mostrarPasswordNueva">{{ mostrarPasswordNueva ? 'Ocultar' : 'Mostrar' }}</button></span>
               <small *ngIf="passwordRecoveryInput.invalid && (passwordRecoveryInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Usa 12 caracteres, mayúscula, minúscula, número y símbolo.</small></label>
             <p class="hint">12 caracteres mínimo, con mayúscula, minúscula, número y símbolo.</p>
-            <button class="primary-button" type="submit">Actualizar contraseña</button>
+            <button class="primary-button" type="submit" [disabled]="cargando.restablecer"><span *ngIf="cargando.restablecer" class="spinner" aria-hidden="true"></span>{{ cargando.restablecer ? 'Actualizando…' : 'Actualizar contraseña' }}</button>
           </form>
         </section>
 
@@ -167,7 +180,10 @@
               <small *ngIf="!codigoOtpError && codigoOtpInput.invalid && (codigoOtpInput.touched || authSubmitted)" class="field-error"><span aria-hidden="true">ⓘ</span> Ingresa un código de 6 dígitos.</small>
             </label>
             <p id="otp-countdown" class="otp-countdown">El código vence en <strong>{{ tiempoOtp }}</strong>.</p>
-            <button type="submit" class="primary-button">Verificar identidad <span>→</span></button>
+            <button type="submit" class="primary-button" [disabled]="cargando.mfa">
+              <span *ngIf="cargando.mfa" class="spinner" aria-hidden="true"></span>
+              {{ cargando.mfa ? 'Verificando…' : 'Verificar identidad' }} <span *ngIf="!cargando.mfa">→</span>
+            </button>
           </form>
           <button type="button" class="text-button switch-mode" [disabled]="otpSecondsRestantes > 0" (click)="iniciarSesion()">Reenviar código{{ otpSecondsRestantes > 0 ? ' en ' + tiempoOtp : '' }}</button>
           <button class="text-button switch-mode" (click)="volverAAcceso()">Volver al acceso</button>
@@ -254,7 +270,10 @@
           <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" [min]="nuevaReserva.fechaSalida || null" required readonly /></label>
           <label>Precio de oferta (USD)<input type="text" [value]="nuevaReserva.monto ?? ''" placeholder="Se calcula desde la oferta" readonly /></label>
           <label class="passenger-field"><span>Pasajeros ficticios (separados por coma)</span><input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
-          <button type="submit" class="primary-button">Crear y validar pago <span>→</span></button>
+          <button type="submit" class="primary-button" [disabled]="cargando.crearReserva">
+            <span *ngIf="cargando.crearReserva" class="spinner" aria-hidden="true"></span>
+            {{ cargando.crearReserva ? 'Creando reserva…' : 'Crear y validar pago' }} <span *ngIf="!cargando.crearReserva">→</span>
+          </button>
         </form>
       </ng-container>
       <ng-template #elegirOferta>
@@ -268,11 +287,14 @@
         <p *ngIf="pagoPendiente.codigoOtpSimulado" class="otp-demo">OTP de demostración <strong>{{ pagoPendiente.codigoOtpSimulado }}</strong></p>
         <form (ngSubmit)="confirmarPago()" class="payment-form">
           <input type="text" [(ngModel)]="codigoOtpPago" name="codigoOtpPago" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Código de 6 dígitos" aria-label="Código OTP de pago" />
-          <button type="submit" class="primary-button">Aprobar pago</button>
+          <button type="submit" class="primary-button" [disabled]="cargando.pago"><span *ngIf="cargando.pago" class="spinner" aria-hidden="true"></span>{{ cargando.pago ? 'Validando…' : 'Aprobar pago' }}</button>
         </form>
       </div>
 
-      <div class="booking-list" *ngIf="reservas.length; else noBookings">
+      <div class="booking-list" *ngIf="cargando.reservas" aria-label="Cargando reservas">
+        <article *ngFor="let item of [1, 2]" class="skeleton-row"><div class="skeleton skeleton-icon"></div><div class="skeleton-copy"><div class="skeleton skeleton-line medium"></div><div class="skeleton skeleton-line short"></div></div></article>
+      </div>
+      <div class="booking-list" *ngIf="!cargando.reservas && reservas.length; else noBookings">
         <article class="booking booking-expanded" *ngFor="let r of reservas">
           <div class="booking-icon">{{ r.tipoServicio === 'HOTEL' ? '⌂' : '✈' }}</div>
           <div class="booking-main"><strong>{{ r.destino }}</strong><span>{{ r.codigoReserva }} · ${{ r.monto }} USD</span>
@@ -280,7 +302,7 @@
           <div class="booking-actions">
             <button type="button" class="outline-button" (click)="verDetalle(r.id)">Detalle</button>
             <button type="button" class="outline-button" (click)="comprobarIntegridad(r.id)">Integridad</button>
-            <button *ngIf="r.estado !== 'CANCELADA'" type="button" class="danger-button" (click)="cancelarReserva(r.id)">Cancelar</button>
+            <button *ngIf="r.estado !== 'CANCELADA'" type="button" class="danger-button" (click)="cancelarReserva(r.id)" [disabled]="cargando.cancelarReserva"><span *ngIf="cargando.cancelarReserva" class="spinner" aria-hidden="true"></span>Cancelar</button>
           </div>
           <div *ngIf="detalleReservaId === r.id" class="trip-detail">
             <div><strong>Itinerario</strong><span>{{ r.fechaSalida | date:'mediumDate' }} – {{ r.fechaRegreso | date:'mediumDate' }}</span></div>
@@ -292,20 +314,21 @@
           </div>
         </article>
       </div>
-      <ng-template #noBookings><div *ngIf="reservas.length === 0" class="empty-state">Aún no tienes reservas.</div></ng-template>
+      <ng-template #noBookings><div *ngIf="!cargando.reservas && reservas.length === 0" class="empty-state">Aún no tienes reservas, explora viajes.</div></ng-template>
     </section>
 
     <section *ngIf="usuarioActual && pestanaActiva === 'cuenta'" class="panel">
-      <div class="section-heading"><div><p class="eyebrow">DISPOSITIVOS Y ACCESOS</p><h2>Actividad de la cuenta</h2></div><button class="outline-button" (click)="cargarSesiones()">Actualizar</button></div>
+      <div class="section-heading"><div><p class="eyebrow">DISPOSITIVOS Y ACCESOS</p><h2>Actividad de la cuenta</h2></div><button class="outline-button" (click)="cargarSesiones()" [disabled]="cargando.sesiones"><span *ngIf="cargando.sesiones" class="spinner" aria-hidden="true"></span>{{ cargando.sesiones ? 'Actualizando…' : 'Actualizar' }}</button></div>
       <p class="muted">La ubicación es aproximada: esta demo solo muestra la IP y no consulta un servicio de geolocalización.</p>
-      <button class="danger-button close-sessions-button" (click)="cerrarOtrasSesiones()">Cerrar las demás sesiones</button>
+      <button class="danger-button close-sessions-button" (click)="cerrarOtrasSesiones()" [disabled]="cargando.cerrarSesiones"><span *ngIf="cargando.cerrarSesiones" class="spinner" aria-hidden="true"></span>{{ cargando.cerrarSesiones ? 'Cerrando…' : 'Cerrar las demás sesiones' }}</button>
       <div class="session-list">
+        <div *ngIf="cargando.sesiones" class="skeleton-list" aria-label="Cargando sesiones"><div *ngFor="let item of [1, 2, 3]" class="skeleton-row"><div class="skeleton skeleton-icon"></div><div class="skeleton-copy"><div class="skeleton skeleton-line medium"></div><div class="skeleton skeleton-line short"></div></div></div></div>
         <article *ngFor="let sesion of sesionesVisibles" class="session-card">
           <span class="session-indicator" [class.inactive]="!sesion.activa"></span>
           <div><strong>{{ dispositivoLegible(sesion.dispositivo) }} <span *ngIf="sesion.id === usuarioActual.sesionId" class="current-session">Esta sesión</span></strong><small>{{ etiquetaIp(sesion.ipOrigen) }} · {{ etiquetaIp(sesion.ipOrigen) === 'Este equipo' ? 'Equipo actual' : sesion.ubicacionAproximada }}</small><small>Último acceso: {{ sesion.ultimoAccesoEn | date:'medium' }}</small></div>
           <span class="session-state">{{ sesion.activa ? 'Activa' : 'Cerrada' }}</span>
         </article>
-        <p *ngIf="sesiones.length === 0" class="empty-state">No hay actividad registrada.</p>
+        <p *ngIf="!cargando.sesiones && sesiones.length === 0" class="empty-state">No hay actividad registrada.</p>
         <button *ngIf="sesiones.length > 5" class="text-button" (click)="mostrarTodasSesiones = !mostrarTodasSesiones">{{ mostrarTodasSesiones ? 'Ver menos' : 'Ver más sesiones' }}</button>
       </div>
       <div class="activity-log"><h3>Últimos accesos</h3>
@@ -326,14 +349,17 @@
         </article>
       </div>
       <div class="log-heading"><div><h3>Bitácora de seguridad</h3><span>{{ logsFiltrados.length }} de {{ logs.length }} eventos</span></div>
-        <div class="button-row"><button class="outline-button" (click)="cargarLogs()">Actualizar</button><button class="primary-button" (click)="exportarBitacora()">Exportar CSV</button></div>
+        <div class="button-row"><button class="outline-button" (click)="cargarLogs()" [disabled]="cargando.logs"><span *ngIf="cargando.logs" class="spinner" aria-hidden="true"></span>{{ cargando.logs ? 'Actualizando…' : 'Actualizar' }}</button><button class="primary-button" (click)="exportarBitacora()">Exportar CSV</button></div>
       </div>
       <div class="log-filters">
         <label>Tipo<select [(ngModel)]="filtroTipoLog" name="filtroTipoLog"><option value="">Todos</option><option *ngFor="let tipo of tiposLog" [value]="tipo">{{ tipo }}</option></select></label>
         <label>Desde<input type="date" [(ngModel)]="filtroFechaDesde" name="filtroFechaDesde" /></label>
         <label>Hasta<input type="date" [(ngModel)]="filtroFechaHasta" name="filtroFechaHasta" /></label>
       </div>
-      <div class="log-list">
+      <div class="log-list" *ngIf="cargando.logs" aria-label="Cargando bitácora">
+        <article *ngFor="let item of [1, 2, 3]" class="skeleton-row"><div class="skeleton skeleton-icon"></div><div class="skeleton-copy"><div class="skeleton skeleton-line medium"></div><div class="skeleton skeleton-line"></div></div></article>
+      </div>
+      <div class="log-list" *ngIf="!cargando.logs">
         <article class="log-item" *ngFor="let log of logsFiltrados"><span class="log-dot" [class.critical]="log.severidad === 'CRITICA'"></span>
           <div><strong>{{ etiquetaEvento(log.tipoEvento) }}</strong><p>{{ log.detalle }}</p><small>{{ dispositivoLegible(log.dispositivo) }} · {{ etiquetaIp(log.ipOrigen) }} · {{ log.fechaEvento | date:'short' }}</small></div><span class="severity-badge" [ngClass]="claseSeveridad(log.severidad)">{{ etiquetaSeveridad(log.severidad) }}</span>
         </article>

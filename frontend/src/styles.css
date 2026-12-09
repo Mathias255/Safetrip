@@ -102,6 +102,24 @@ input.invalid{border-color:#ce776e!important;background:#fffafa!important}
 .confirm-dialog .danger-button{background:#a13f35;color:#fff}
 .confirm-dialog .danger-button:hover{background:#812f28}
 @media(max-width:520px){.password-requirements{grid-template-columns:1fr 1fr}.inactivity-toast{right:12px;bottom:12px;align-items:flex-start;flex-direction:column}.confirm-dialog{padding:21px}}
+.toast{position:fixed;right:22px;top:82px;z-index:140;display:flex;align-items:center;gap:14px;max-width:min(520px,calc(100vw - 32px));padding:13px 15px;border:1px solid #d5e5c4;border-radius:12px;background:#f7fbef;box-shadow:0 12px 35px #18372a24;color:#294a3f;font-size:13px}
+.toast button,.alert-close{display:grid;place-items:center;flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;cursor:pointer}
+.toast button:hover,.alert-close:hover{background:#193d3412}
+.alert.failure{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.alert.failure>span{min-width:0}
+.spinner{display:inline-block;width:14px;height:14px;margin-right:6px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:spin .7s linear infinite}
+.skeleton-card,.skeleton-row{overflow:hidden;border:1px solid #e5ece8;border-radius:12px;background:#fff}
+.skeleton-image{height:100px;border-radius:0!important}
+.skeleton-copy{display:grid;gap:11px;padding:15px}
+.skeleton-line,.skeleton-icon{display:block;height:11px;border-radius:8px;background:linear-gradient(90deg,#edf1ed 25%,#f7f9f6 50%,#edf1ed 75%);background-size:200% 100%;animation:shimmer 1.4s ease-in-out infinite}
+.skeleton-line.short{width:38%}.skeleton-line.medium{width:68%}
+.skeleton-row{display:flex;align-items:center;gap:13px;padding:14px;margin:8px 0}
+.skeleton-row .skeleton-icon{width:34px;height:34px;flex:none;border-radius:50%}
+.skeleton-row .skeleton-copy{flex:1;padding:0}
+.skeleton-list{padding-top:8px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{to{background-position:-200% 0}}
+@media(max-width:520px){.toast{top:auto;right:12px;bottom:12px}}
 @media(max-width:900px){.flight-search{grid-template-columns:repeat(3,minmax(0,1fr))}.route-swap{display:none}.flight-search .search-button{min-height:42px}}
 @media(max-width:720px){.public-nav{gap:12px}.public-nav>a{font-size:11px}.travel-banner{grid-template-columns:1fr .8fr;min-height:260px}.banner-art{min-height:260px}.banner-copy{margin:14px 0 14px 14px;padding:23px 20px}.auth-dialog .content-grid{grid-template-columns:1fr}.auth-dialog .security-side{grid-template-columns:1fr 1fr}.auth-dialog .side-card:first-child{grid-column:span 2}.auth-dialog .auth-panel{padding:27px}}
 @media(max-width:560px){.portal{padding:0 14px}.topbar{height:68px}.brand-mark{width:34px;height:34px}.brand strong{font-size:16px}.public-nav{gap:7px}.public-nav>a{display:none}.login-open{padding:9px 11px;font-size:10px}.travel-home{padding-top:8px}.travel-search{padding:15px 13px}.search-modes{margin-bottom:12px}.flight-search{grid-template-columns:1fr 1fr;gap:7px}.flight-search .search-button{grid-column:1/-1}.travel-banner{grid-template-columns:1fr;margin-top:15px}.banner-copy{margin:13px;padding:23px 19px}.banner-copy h1{font-size:32px}.banner-art{min-height:175px}.sun-disc{width:49px;height:49px}.public-section-heading{align-items:flex-start;gap:8px;flex-direction:column}.public-section-heading h2{font-size:22px}.public-offers .offer-grid{grid-template-columns:1fr}.public-offers .offer-visual{height:100px}.travel-benefits{grid-template-columns:1fr}.auth-backdrop{padding:8px}.auth-dialog{max-height:calc(100vh - 16px);padding:11px;border-radius:14px}.auth-dialog .auth-panel{padding:23px 17px}.auth-dialog .security-side{grid-template-columns:1fr}.auth-dialog .side-card:first-child{grid-column:auto}.modal-close{top:9px;right:9px}.auth-dialog>.alert{margin-right:34px}}

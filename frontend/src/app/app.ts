@@ -2,8 +2,10 @@ import { afterNextRender, Component, HostListener, OnDestroy } from '@angular/co
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from './services/api.service';
+import { finalize } from 'rxjs';
 
 type TipoServicio = 'VUELO' | 'HOTEL';
+type ClaveCarga = 'ofertas' | 'registro' | 'login' | 'mfa' | 'reservas' | 'crearReserva' | 'pago' | 'cancelarReserva' | 'recuperacion' | 'restablecer' | 'logs' | 'sesiones' | 'cerrarSesiones';
 
 interface OfertaViaje {
   id: string;
@@ -66,8 +68,14 @@ export class App implements OnDestroy {
   private temporizadorOtp?: ReturnType<typeof setInterval>;
   private ultimoPing = 0;
 
-  mensaje = '';
+  private mensajeActual = '';
   error = '';
+  cargando: Record<ClaveCarga, boolean> = {
+    ofertas: false, registro: false, login: false, mfa: false, reservas: false, crearReserva: false,
+    pago: false, cancelarReserva: false, recuperacion: false, restablecer: false, logs: false,
+    sesiones: false, cerrarSesiones: false
+  };
+  private temporizadorMensaje?: ReturnType<typeof setTimeout>;
   reservas: any[] = [];
   detalleReservaId = '';
   nuevaReserva = {
@@ -95,16 +103,30 @@ export class App implements OnDestroy {
 
   constructor(private api: ApiService) {
     afterNextRender(() => {
-      this.api.listarOfertas().subscribe({
+      this.cargando.ofertas = true;
+      this.api.listarOfertas().pipe(finalize(() => this.cargando.ofertas = false)).subscribe({
         next: ofertas => this.ofertasDemo = ofertas,
         error: err => this.error = this.mensajeError(err, 'No se pudieron cargar las ofertas.')
       });
     });
   }
 
+  get mensaje(): string {
+    return this.mensajeActual;
+  }
+
+  set mensaje(valor: string) {
+    this.mensajeActual = valor;
+    if (this.temporizadorMensaje) clearTimeout(this.temporizadorMensaje);
+    this.temporizadorMensaje = valor
+      ? setTimeout(() => this.mensajeActual = '', 4500)
+      : undefined;
+  }
+
   ngOnDestroy(): void {
     this.detenerTemporizadorInactividad();
     this.detenerTemporizadorOtp();
+    if (this.temporizadorMensaje) clearTimeout(this.temporizadorMensaje);
   }
 
   get ofertasFiltradas(): OfertaViaje[] {
@@ -382,13 +404,17 @@ export class App implements OnDestroy {
 
   limpiarAlertas(): void {
     this.mensaje = '';
+  }
+
+  cerrarError(): void {
     this.error = '';
   }
 
   registrarUsuario(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
-    this.api.registrar(this.nombre, this.email, this.password).subscribe({
+    this.cargando.registro = true;
+    this.api.registrar(this.nombre, this.email, this.password).pipe(finalize(() => this.cargando.registro = false)).subscribe({
       next: () => {
         this.mensaje = 'Cuenta creada. Inicia sesión y confirma el código MFA.';
         this.modoRegistro = false;
@@ -405,7 +431,8 @@ export class App implements OnDestroy {
   iniciarSesion(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
-    this.api.login(this.email, this.password).subscribe({
+    this.cargando.login = true;
+    this.api.login(this.email, this.password).pipe(finalize(() => this.cargando.login = false)).subscribe({
       next: res => {
         this.requiereMfa = true;
         this.usuarioPendienteId = res.usuarioId;
@@ -424,7 +451,8 @@ export class App implements OnDestroy {
   confirmarMfa(): void {
     this.limpiarAlertas();
     this.codigoOtpError = '';
-    this.api.verificarMfa(this.usuarioPendienteId, this.codigoOtpIngresado).subscribe({
+    this.cargando.mfa = true;
+    this.api.verificarMfa(this.usuarioPendienteId, this.codigoOtpIngresado).pipe(finalize(() => this.cargando.mfa = false)).subscribe({
       next: res => {
         this.api.setSessionToken(res.token);
         this.usuarioActual = res;
@@ -482,7 +510,8 @@ export class App implements OnDestroy {
 
   cargarReservas(): void {
     if (!this.usuarioActual?.usuarioId) return;
-    this.api.listarReservas(this.usuarioActual.usuarioId).subscribe({
+    this.cargando.reservas = true;
+    this.api.listarReservas(this.usuarioActual.usuarioId).pipe(finalize(() => this.cargando.reservas = false)).subscribe({
       next: data => this.reservas = data,
       error: err => this.error = this.mensajeError(err, 'No se pudieron cargar las reservas.')
     });
@@ -519,7 +548,8 @@ export class App implements OnDestroy {
       pasajeros
     };
     this.limpiarAlertas();
-    this.api.crearReserva(payload).subscribe({
+    this.cargando.crearReserva = true;
+    this.api.crearReserva(payload).pipe(finalize(() => this.cargando.crearReserva = false)).subscribe({
       next: res => {
         this.pagoPendiente = {
           reservaId: res.reserva.id,
@@ -537,7 +567,8 @@ export class App implements OnDestroy {
   confirmarPago(): void {
     if (!this.pagoPendiente) return;
     this.limpiarAlertas();
-    this.api.confirmarPago(this.pagoPendiente.reservaId, this.codigoOtpPago).subscribe({
+    this.cargando.pago = true;
+    this.api.confirmarPago(this.pagoPendiente.reservaId, this.codigoOtpPago).pipe(finalize(() => this.cargando.pago = false)).subscribe({
       next: () => {
         this.pagoPendiente = null;
         this.codigoOtpPago = '';
@@ -563,7 +594,8 @@ export class App implements OnDestroy {
   }
 
   private ejecutarCancelarReserva(reservaId: string): void {
-    this.api.cancelarReserva(reservaId).subscribe({
+    this.cargando.cancelarReserva = true;
+    this.api.cancelarReserva(reservaId).pipe(finalize(() => this.cargando.cancelarReserva = false)).subscribe({
       next: () => {
         this.mensaje = 'Reserva cancelada. No se procesó ningún reembolso real.';
         this.detalleReservaId = '';
@@ -629,7 +661,8 @@ export class App implements OnDestroy {
   solicitarRecuperacion(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
-    this.api.solicitarRecuperacion(this.correoRecuperacion).subscribe({
+    this.cargando.recuperacion = true;
+    this.api.solicitarRecuperacion(this.correoRecuperacion).pipe(finalize(() => this.cargando.recuperacion = false)).subscribe({
       next: res => {
         this.codigoOtpRecuperacionDemo = res.codigoOtpSimulado || '';
         this.modoRecuperacion = 'restablecer';
@@ -646,7 +679,8 @@ export class App implements OnDestroy {
   restablecerClave(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
-    this.api.restablecerClave(this.correoRecuperacion, this.codigoRecuperacion, this.passwordNueva).subscribe({
+    this.cargando.restablecer = true;
+    this.api.restablecerClave(this.correoRecuperacion, this.codigoRecuperacion, this.passwordNueva).pipe(finalize(() => this.cargando.restablecer = false)).subscribe({
       next: res => {
         this.modoRecuperacion = 'ninguno';
         this.email = this.correoRecuperacion;
@@ -666,14 +700,16 @@ export class App implements OnDestroy {
 
   cargarLogs(): void {
     if (!this.usuarioActual) return;
-    this.api.listarLogs().subscribe({
+    this.cargando.logs = true;
+    this.api.listarLogs().pipe(finalize(() => this.cargando.logs = false)).subscribe({
       next: data => this.logs = data,
       error: err => this.error = this.mensajeError(err, 'No se pudo cargar la bitácora.')
     });
   }
 
   cargarSesiones(): void {
-    this.api.listarSesiones().subscribe({
+    this.cargando.sesiones = true;
+    this.api.listarSesiones().pipe(finalize(() => this.cargando.sesiones = false)).subscribe({
       next: data => this.sesiones = data,
       error: err => this.error = this.mensajeError(err, 'No se pudo cargar la actividad de la cuenta.')
     });
@@ -689,7 +725,8 @@ export class App implements OnDestroy {
   }
 
   private ejecutarCerrarOtrasSesiones(): void {
-    this.api.cerrarOtrasSesiones().subscribe({
+    this.cargando.cerrarSesiones = true;
+    this.api.cerrarOtrasSesiones().pipe(finalize(() => this.cargando.cerrarSesiones = false)).subscribe({
       next: res => {
         this.mensaje = res.mensaje;
         this.cargarSesiones();

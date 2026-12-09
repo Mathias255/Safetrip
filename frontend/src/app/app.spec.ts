@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { vi } from 'vitest';
 import { App } from './app';
 import { ApiService } from './services/api.service';
 
@@ -104,5 +105,23 @@ describe('App', () => {
     app.confirmarAccionDestructiva();
     expect(executed).toBe(true);
     expect(app.confirmacionPendiente).toBeNull();
+  });
+
+  it('dismisses success notices automatically while errors stay until closed', () => {
+    vi.useFakeTimers();
+    try {
+      const app = TestBed.createComponent(App).componentInstance;
+      app.mensaje = 'Reserva creada.';
+      app.error = 'No se pudo cargar.';
+
+      vi.advanceTimersByTime(4500);
+
+      expect(app.mensaje).toBe('');
+      expect(app.error).toBe('No se pudo cargar.');
+      app.cerrarError();
+      expect(app.error).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
