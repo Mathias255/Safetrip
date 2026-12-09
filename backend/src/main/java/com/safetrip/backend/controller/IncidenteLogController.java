@@ -1,32 +1,28 @@
 package com.safetrip.backend.controller;
 
-import com.safetrip.backend.model.LogSeguridad;
 import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.model.Usuario;
-import com.safetrip.backend.repository.LogSeguridadRepository;
 import com.safetrip.backend.service.ReservaIncidenteService;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/incidentes")
+@Profile("demo")
 public class IncidenteLogController {
 
     private final ReservaIncidenteService incidenteService;
-    private final LogSeguridadRepository logRepository;
 
-    public IncidenteLogController(ReservaIncidenteService incidenteService,
-                                  LogSeguridadRepository logRepository) {
+    public IncidenteLogController(ReservaIncidenteService incidenteService) {
         this.incidenteService = incidenteService;
-        this.logRepository = logRepository;
     }
 
-    @PostMapping("/incidentes/phishing/{usuarioId}")
+    @PostMapping("/phishing/{usuarioId}")
     public ResponseEntity<?> simularPhishing(@PathVariable String usuarioId, Authentication authentication) {
         if (!authentication.getName().equals(usuarioId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
@@ -40,21 +36,7 @@ public class IncidenteLogController {
         }
     }
 
-    @PostMapping("/incidentes/phishing/{usuarioId}/recuperar")
-    public ResponseEntity<?> recuperarPhishing(@PathVariable String usuarioId, Authentication authentication) {
-        if (!authentication.getName().equals(usuarioId)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
-        }
-        try {
-            Usuario u = incidenteService.recuperarCuentaPhishing(usuarioId);
-            u.setPasswordHash(null);
-            return ResponseEntity.ok(Map.of("mensaje", "Cuenta recuperada y desbloqueada.", "usuario", u));
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
-    }
-
-    @PostMapping("/incidentes/ransomware/{reservaId}")
+    @PostMapping("/ransomware/{reservaId}")
     public ResponseEntity<?> simularRansomware(@PathVariable String reservaId, Authentication authentication) {
         try {
             Reserva r = incidenteService.simularRansomware(reservaId, authentication.getName());
@@ -64,7 +46,7 @@ public class IncidenteLogController {
         }
     }
 
-    @PostMapping("/incidentes/ransomware/{reservaId}/restaurar")
+    @PostMapping("/ransomware/{reservaId}/restaurar")
     public ResponseEntity<?> restaurarRansomware(@PathVariable String reservaId, Authentication authentication) {
         try {
             Reserva r = incidenteService.restaurarDesdeRespaldo(reservaId, authentication.getName());
@@ -74,8 +56,4 @@ public class IncidenteLogController {
         }
     }
 
-    @GetMapping("/logs")
-    public ResponseEntity<List<LogSeguridad>> listarLogs(Authentication authentication) {
-        return ResponseEntity.ok(logRepository.findByUsuarioIdOrderByFechaEventoDesc(authentication.getName()));
-    }
 }

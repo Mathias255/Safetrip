@@ -14,6 +14,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -57,6 +58,8 @@ class ReservaIncidenteServiceTests {
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("PENDIENTE_PAGO", creada.getEstado());
         assertEquals(430, creada.getMonto());
+        assertEquals("PENDIENTE_PAGO", creada.getSnapshotRespaldo().get("estado"));
+        assertEquals(false, creada.getSnapshotRespaldo().get("pagoConfirmado"));
         org.junit.jupiter.api.Assertions.assertFalse(resultado.containsKey("codigoOtpSimulado"));
         verify(authService).generarYGuardarOtp("usuario-1", "PAGO", "reserva-1");
     }
@@ -139,6 +142,34 @@ class ReservaIncidenteServiceTests {
         assertTrue(codigo.isUsado());
     }
 
+    @Test
+    void restaurarRespaldoNoMarcaComoPagadaUnaReservaPendiente() {
+        Reserva reserva = reservaPendiente();
+        reserva.setId("reserva-1");
+        reserva.setEstado("ALTERADA_INCIDENTE");
+        reserva.setSnapshotRespaldo(snapshot("CONFIRMADA", false));
+        when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
+        when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1");
+
+        assertEquals("PENDIENTE_PAGO", restaurada.getEstado());
+    }
+
+    @Test
+    void restaurarRespaldoConservaPagoQueFueConfirmado() {
+        Reserva reserva = reservaPendiente();
+        reserva.setId("reserva-1");
+        reserva.setEstado("ALTERADA_INCIDENTE");
+        reserva.setSnapshotRespaldo(snapshot("CONFIRMADA", true));
+        when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
+        when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1");
+
+        assertEquals("CONFIRMADA", restaurada.getEstado());
+    }
+
     private Reserva reservaPendiente() {
         Reserva reserva = new Reserva();
         reserva.setCodigoReserva("ST-TEST-001");
@@ -164,6 +195,20 @@ class ReservaIncidenteServiceTests {
         solicitud.setFechaRegreso(java.time.LocalDate.parse("2027-01-22"));
         solicitud.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
         return solicitud;
+    }
+
+    private Map<String, Object> snapshot(String estado, boolean pagoConfirmado) {
+        Map<String, Object> snapshot = new HashMap<>();
+        snapshot.put("destino", "Cusco");
+        snapshot.put("tipoServicio", "VUELO");
+        snapshot.put("proveedor", "Andes Air");
+        snapshot.put("fechaSalida", "2027-01-18T00:00:00Z");
+        snapshot.put("fechaRegreso", "2027-01-22T00:00:00Z");
+        snapshot.put("pasajeros", java.util.List.of("Pasajero de prueba 1"));
+        snapshot.put("monto", 430.0);
+        snapshot.put("estado", estado);
+        snapshot.put("pagoConfirmado", pagoConfirmado);
+        return snapshot;
     }
 
     private CodigoMfa codigoMfaValido() {

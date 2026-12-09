@@ -67,10 +67,6 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/incidentes/phishing/${usuarioId}`, {}, this.opcionesAutorizadas());
   }
 
-  recuperarPhishing(usuarioId: string): Observable<any> {
-    return this.http.post(`${this.baseUrl}/incidentes/phishing/${usuarioId}/recuperar`, {}, this.opcionesAutorizadas());
-  }
-
   simularRansomware(reservaId: string): Observable<any> {
     return this.http.post(`${this.baseUrl}/incidentes/ransomware/${reservaId}`, {}, this.opcionesAutorizadas());
   }

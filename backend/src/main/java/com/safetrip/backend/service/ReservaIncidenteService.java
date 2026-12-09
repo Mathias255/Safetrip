@@ -95,7 +95,8 @@ public class ReservaIncidenteService {
         backup.put("fechaRegreso", reserva.getFechaRegreso().toString());
         backup.put("pasajeros", new ArrayList<>(reserva.getPasajeros()));
         backup.put("monto", reserva.getMonto());
-        backup.put("estado", "CONFIRMADA");
+        backup.put("estado", reserva.getEstado());
+        backup.put("pagoConfirmado", false);
         reserva.setSnapshotRespaldo(backup);
 
         Reserva guardada = reservaRepository.save(reserva);
@@ -142,6 +143,7 @@ public class ReservaIncidenteService {
         codigoMfa.setUsado(true);
         codigoMfaRepository.save(codigoMfa);
         reserva.setEstado("CONFIRMADA");
+        actualizarEstadoRespaldo(reserva, "CONFIRMADA", true);
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
         Reserva confirmada = reservaRepository.save(reserva);
@@ -163,6 +165,9 @@ public class ReservaIncidenteService {
             throw new IllegalStateException("La reserva ya está cancelada.");
         }
         reserva.setEstado("CANCELADA");
+        actualizarEstadoRespaldo(reserva, "CANCELADA",
+                reserva.getSnapshotRespaldo() != null
+                        && Boolean.TRUE.equals(reserva.getSnapshotRespaldo().get("pagoConfirmado")));
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
         codigoMfaRepository
@@ -195,20 +200,6 @@ public class ReservaIncidenteService {
 
         authService.registrarLog("ALERTA_PHISHING", "CRITICA", usuarioId, "185.220.101.4", "Dispositivo Desconocido",
                 "Acceso sospechoso detectado tras enlace de phishing. Cuenta bloqueada preventivamente.");
-        return actualizado;
-    }
-
-    public Usuario recuperarCuentaPhishing(String usuarioId) {
-        Usuario usuario = usuarioRepository.findById(usuarioId)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
-        usuario.setEstadoCuenta("ACTIVA");
-        usuario.setIntentosFallidos(0);
-        usuario.setBloqueadaHasta(null);
-        authService.revocarSesiones(usuarioId);
-        Usuario actualizado = usuarioRepository.save(usuario);
-
-        authService.registrarLog("RECUPERACION_CUENTA", "MEDIA", usuarioId, "127.0.0.1", "Web",
-                "Identidad revalidada; cuenta desbloqueada tras incidente de phishing.");
         return actualizado;
     }
 
@@ -253,7 +244,15 @@ public class ReservaIncidenteService {
             reserva.setPasajeros(lista.stream().map(String::valueOf).toList());
         }
         reserva.setMonto(((Number) backup.get("monto")).doubleValue());
-        reserva.setEstado("RESTAURADA");
+        String estadoRespaldo = (String) backup.get("estado");
+        boolean pagoConfirmado = Boolean.TRUE.equals(backup.get("pagoConfirmado"));
+        if ("CANCELADA".equals(estadoRespaldo)) {
+            reserva.setEstado("CANCELADA");
+        } else if ("CONFIRMADA".equals(estadoRespaldo) && pagoConfirmado) {
+            reserva.setEstado("CONFIRMADA");
+        } else {
+            reserva.setEstado("PENDIENTE_PAGO");
+        }
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
         Reserva restaurada = reservaRepository.save(reserva);
@@ -285,6 +284,14 @@ public class ReservaIncidenteService {
     private void verificarPropietario(Reserva reserva, String usuarioId) {
         if (!Objects.equals(reserva.getUsuarioId(), usuarioId)) {
             throw new IllegalArgumentException("No tienes permiso para acceder a esta reserva.");
+        }
+    }
+
+    private void actualizarEstadoRespaldo(Reserva reserva, String estado, boolean pagoConfirmado) {
+        Map<String, Object> backup = reserva.getSnapshotRespaldo();
+        if (backup != null) {
+            backup.put("estado", estado);
+            backup.put("pagoConfirmado", pagoConfirmado);
         }
     }
 }
