@@ -27,7 +27,9 @@ public class SesionAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getMethod().equals("OPTIONS") || request.getRequestURI().startsWith("/api/auth/");
+        return request.getMethod().equals("OPTIONS")
+                || request.getRequestURI().startsWith("/api/auth/")
+                || ("GET".equals(request.getMethod()) && request.getRequestURI().equals("/api/ofertas"));
     }
 
     @Override
