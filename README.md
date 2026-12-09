@@ -10,10 +10,11 @@ Portal demostrativo para explorar viajes, administrar reservas y probar controle
 
 ## Ejecutar localmente
 
-Desde la carpeta del proyecto, abre una terminal para el backend:
+Para usar las simulaciones, inicia el backend con el perfil `demo`. Sus secretos de integridad/OTP son valores de demostración, y el OTP se muestra en la respuesta. No uses este perfil con datos reales.
 
 ```powershell
 Set-Location backend
+$env:SPRING_PROFILES_ACTIVE = "demo"
 .\mvnw.cmd spring-boot:run
 ```
 
@@ -50,6 +51,22 @@ Frontend:
 Set-Location frontend
 npm test -- --watch=false
 npm run build
+```
+
+## Perfiles y configuración segura
+
+- `demo`: habilita las simulaciones de incidentes y la exposición de OTP. Los valores de respaldo para los secretos solo sirven para desarrollo; se pueden reemplazar con variables de entorno.
+- `prod`: oculta los OTP y no proporciona valores predeterminados para `SAFETRIP_INTEGRIDAD_SECRETO`, `SAFETRIP_OTP_PEPPER` ni `SAFETRIP_CORS_ORIGENES`. La aplicación debe arrancar con secretos únicos y orígenes frontend explícitos configurados.
+- `application.properties` admite `MONGODB_URI` y `MONGODB_DATABASE`; `SAFETRIP_CORS_ORIGENES` acepta una lista separada por comas.
+- `.env.example` es una plantilla de referencia, no se carga automáticamente. Configura las variables en el entorno del proceso. En producción, el proxy inverso debe eliminar encabezados `Forwarded`/`X-Forwarded-*` recibidos del cliente y establecerlos de forma confiable.
+- El límite de autenticación es de 20 solicitudes por IP cada 60 segundos en `/api/auth/**`.
+
+Ejemplo de inicio del perfil productivo desde PowerShell, una vez configurados los valores secretos en el entorno:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "prod"
+Set-Location backend
+.\mvnw.cmd spring-boot:run
 ```
 
 ## Importante
