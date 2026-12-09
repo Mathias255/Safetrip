@@ -8,6 +8,7 @@ import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -27,17 +28,20 @@ public class ReservaIncidenteService {
     private final CodigoMfaRepository codigoMfaRepository;
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
+    private final boolean exponerOtp;
 
     public ReservaIncidenteService(ReservaRepository reservaRepository,
                                    UsuarioRepository usuarioRepository,
                                    CodigoMfaRepository codigoMfaRepository,
                                    AuthService authService,
-                                   PasswordEncoder passwordEncoder) {
+                                   PasswordEncoder passwordEncoder,
+                                   @Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp) {
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.authService = authService;
         this.passwordEncoder = passwordEncoder;
+        this.exponerOtp = exponerOtp;
     }
 
     public List<Reserva> listarPorUsuario(String usuarioId) {
@@ -80,7 +84,11 @@ public class ReservaIncidenteService {
         String codigoOtp = authService.generarYGuardarOtp(guardada.getUsuarioId(), "PAGO", guardada.getId());
         authService.registrarLog("RESERVA_PENDIENTE_PAGO", "BAJA", reserva.getUsuarioId(), "127.0.0.1", "Web",
                 "Reserva " + reserva.getCodigoReserva() + " pendiente de aprobación MFA del pago");
-        return Map.of("reserva", guardada, "requiereMfaPago", true, "codigoOtpSimulado", codigoOtp);
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("reserva", guardada);
+        respuesta.put("requiereMfaPago", true);
+        if (exponerOtp) respuesta.put("codigoOtpSimulado", codigoOtp);
+        return respuesta;
     }
 
     public Reserva confirmarPago(String reservaId, String usuarioId, String codigoIngresado,

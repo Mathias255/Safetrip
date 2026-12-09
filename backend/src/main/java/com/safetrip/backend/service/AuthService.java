@@ -23,18 +23,21 @@ public class AuthService {
     private final LogSeguridadRepository logSeguridadRepository;
     private final PasswordEncoder passwordEncoder;
     private final SesionSeguraService sessionService;
+    private final boolean exponerOtp;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(UsuarioRepository usuarioRepository,
                        CodigoMfaRepository codigoMfaRepository,
                        LogSeguridadRepository logSeguridadRepository,
                        PasswordEncoder passwordEncoder,
-                       SesionSeguraService sessionService) {
+                       SesionSeguraService sessionService,
+                       @org.springframework.beans.factory.annotation.Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp) {
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.logSeguridadRepository = logSeguridadRepository;
         this.passwordEncoder = passwordEncoder;
         this.sessionService = sessionService;
+        this.exponerOtp = exponerOtp;
     }
 
     public Usuario registrar(String nombre, String email, String password) {
@@ -119,7 +122,7 @@ public class AuthService {
         respuesta.put("requiereMfa", true);
         respuesta.put("usuarioId", usuario.getId());
         respuesta.put("mensaje", "Ingresa el código OTP de 6 dígitos.");
-        respuesta.put("codigoOtpSimulado", codigoOtp); // Útil para mostrarlo en pantalla durante la demo
+        if (exponerOtp) respuesta.put("codigoOtpSimulado", codigoOtp);
         return respuesta;
     }
 
@@ -176,12 +179,17 @@ public class AuthService {
     public Map<String, Object> solicitarRecuperacion(String email) {
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("mensaje", "Si el correo está registrado, recibirás un código de recuperación.");
-        if (email == null || email.isBlank()) return respuesta;
-
-        usuarioRepository.findByEmail(email.trim().toLowerCase()).ifPresent(usuario -> {
-            invalidarCodigosPendientes(usuario.getId(), "RECUPERACION");
-            respuesta.put("codigoOtpSimulado", generarYGuardarOtp(usuario.getId(), "RECUPERACION"));
-        });
+        String codigoDemo = String.format("%06d", random.nextInt(1_000_000));
+        if (email != null && !email.isBlank()) {
+            usuarioRepository.findByEmail(email.trim().toLowerCase()).ifPresent(usuario -> {
+                invalidarCodigosPendientes(usuario.getId(), "RECUPERACION");
+                String codigoGenerado = generarYGuardarOtp(usuario.getId(), "RECUPERACION");
+                if (exponerOtp) respuesta.put("codigoOtpSimulado", codigoGenerado);
+            });
+        }
+        if (exponerOtp && !respuesta.containsKey("codigoOtpSimulado")) {
+            respuesta.put("codigoOtpSimulado", codigoDemo);
+        }
         return respuesta;
     }
 

@@ -34,7 +34,7 @@ class ReservaIncidenteServiceTests {
     @BeforeEach
     void setUp() {
         service = new ReservaIncidenteService(
-                reservaRepository, usuarioRepository, codigoMfaRepository, authService, passwordEncoder);
+                reservaRepository, usuarioRepository, codigoMfaRepository, authService, passwordEncoder, false);
     }
 
     @Test
@@ -51,7 +51,7 @@ class ReservaIncidenteServiceTests {
 
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("PENDIENTE_PAGO", creada.getEstado());
-        assertEquals("123456", resultado.get("codigoOtpSimulado"));
+        org.junit.jupiter.api.Assertions.assertFalse(resultado.containsKey("codigoOtpSimulado"));
         verify(authService).generarYGuardarOtp("usuario-1", "PAGO", "reserva-1");
     }
 
