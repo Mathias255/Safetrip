@@ -101,6 +101,7 @@ export class App implements OnDestroy {
   filtroFechaViaje = '';
   filtroFechaRegreso = '';
   filtroPrecioMaximo = 2000;
+  ordenOfertas: 'precio' | 'fecha' = 'fecha';
 
   ofertasDemo: OfertaViaje[] = [];
 
@@ -133,14 +134,25 @@ export class App implements OnDestroy {
   }
 
   get ofertasFiltradas(): OfertaViaje[] {
-    const destino = this.filtroDestino.trim().toLocaleLowerCase();
     return this.ofertasDemo.filter(oferta =>
-      (!destino || oferta.destino.toLocaleLowerCase().includes(destino))
+      this.coincideFiltrosCatalogo(oferta) && oferta.precio <= Number(this.filtroPrecioMaximo)
+    ).sort((a, b) => this.ordenOfertas === 'precio'
+      ? a.precio - b.precio
+      : a.salida.localeCompare(b.salida));
+  }
+
+  get ofertasQueExcedenPrecio(): boolean {
+    return this.ofertasDemo.some(oferta =>
+      this.coincideFiltrosCatalogo(oferta) && oferta.precio > Number(this.filtroPrecioMaximo)
+    );
+  }
+
+  private coincideFiltrosCatalogo(oferta: OfertaViaje): boolean {
+    const destino = this.filtroDestino.trim().toLocaleLowerCase();
+    return (!destino || oferta.destino.toLocaleLowerCase().includes(destino))
       && (this.filtroTipoServicio === 'TODOS' || oferta.tipoServicio === this.filtroTipoServicio)
       && (!this.filtroFechaViaje || oferta.salida >= this.filtroFechaViaje)
-      && (!this.filtroFechaRegreso || oferta.regreso >= this.filtroFechaRegreso)
-      && oferta.precio <= Number(this.filtroPrecioMaximo)
-    );
+      && (!this.filtroFechaRegreso || oferta.regreso >= this.filtroFechaRegreso);
   }
 
   get ofertasDestacadas(): OfertaViaje[] {

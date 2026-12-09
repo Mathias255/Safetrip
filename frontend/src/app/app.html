@@ -246,6 +246,7 @@
         <label>Tipo<select [(ngModel)]="filtroTipoServicio" name="filtroTipoServicio"><option value="TODOS">Todos</option><option value="VUELO">Vuelos</option><option value="HOTEL">Hoteles</option></select></label>
         <label>Salida desde<input type="date" [(ngModel)]="filtroFechaViaje" name="filtroFechaViaje" /></label>
         <label>Precio máx. USD<input type="number" min="0" [(ngModel)]="filtroPrecioMaximo" name="filtroPrecioMaximo" /></label>
+        <label>Ordenar por<select [(ngModel)]="ordenOfertas" name="ordenOfertas"><option value="fecha">Fecha más próxima</option><option value="precio">Menor precio</option></select></label>
       </form>
       <div class="offer-grid">
         <article *ngFor="let oferta of ofertasFiltradas" class="offer-card">
@@ -255,7 +256,9 @@
             <div class="offer-bottom"><strong>${{ oferta.precio }} <small>USD demo</small></strong><button type="button" class="primary-button" (click)="seleccionarOferta(oferta)">Elegir</button></div>
           </div>
         </article>
-        <p *ngIf="ofertasFiltradas.length === 0" class="empty-state">No encontramos ofertas con esos filtros.</p>
+        <p *ngIf="ofertasFiltradas.length === 0" class="empty-state">No encontramos ofertas con esos filtros.
+          <small *ngIf="ofertasQueExcedenPrecio">Prueba subiendo el precio máximo.</small>
+        </p>
       </div>
     </section>
 

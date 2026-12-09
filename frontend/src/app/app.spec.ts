@@ -143,4 +143,20 @@ describe('App', () => {
     expect(app.logsFiltrados).toHaveLength(1);
     expect(app.logsPaginados[0].detalle).toBe('Acceso desde Quito');
   });
+
+  it('sorts travel offers and suggests raising a restrictive maximum price', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.ofertasDemo = [
+      { id: 'madrid', tipoServicio: 'VUELO', destino: 'Madrid', proveedor: 'Iberia', salida: '2027-03-10', regreso: '2027-03-18', precio: 890, descripcion: 'Vuelo' },
+      { id: 'lima', tipoServicio: 'HOTEL', destino: 'Lima', proveedor: 'Costa Verde', salida: '2027-02-08', regreso: '2027-02-12', precio: 360, descripcion: 'Hotel' },
+      { id: 'cusco', tipoServicio: 'VUELO', destino: 'Cusco', proveedor: 'Andes Air', salida: '2027-01-18', regreso: '2027-01-22', precio: 430, descripcion: 'Vuelo' },
+    ];
+
+    app.ordenOfertas = 'precio';
+    expect(app.ofertasFiltradas.map(oferta => oferta.id)).toEqual(['lima', 'cusco', 'madrid']);
+    app.filtroDestino = 'Cusco';
+    app.filtroPrecioMaximo = 400;
+    expect(app.ofertasFiltradas).toHaveLength(0);
+    expect(app.ofertasQueExcedenPrecio).toBe(true);
+  });
 });
