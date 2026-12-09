@@ -115,8 +115,10 @@
             <p *ngIf="modoRegistro" class="hint">12 caracteres mínimo, con mayúscula, minúscula, número y símbolo.</p>
             <button type="submit" class="primary-button">{{ modoRegistro ? 'Crear cuenta segura' : 'Continuar' }} <span>→</span></button>
           </form>
-          <button *ngIf="!modoRegistro" class="text-button switch-mode" (click)="correoRecuperacion = email; modoRecuperacion = 'solicitar'; limpiarAlertas()">¿Olvidaste tu contraseña?</button>
-          <button class="text-button switch-mode" (click)="modoRegistro = !modoRegistro; limpiarAlertas()">{{ modoRegistro ? 'Ya tengo una cuenta' : '¿Primera vez? Crea tu cuenta' }}</button>
+          <div class="auth-links">
+            <button *ngIf="!modoRegistro" class="text-button switch-mode" (click)="correoRecuperacion = email; modoRecuperacion = 'solicitar'; limpiarAlertas()">¿Olvidaste tu contraseña?</button>
+            <button class="text-button switch-mode" (click)="modoRegistro = !modoRegistro; limpiarAlertas()">{{ modoRegistro ? 'Ya tengo una cuenta' : '¿Primera vez? Crea tu cuenta' }}</button>
+          </div>
         </ng-container>
 
         <section *ngIf="modoRecuperacion === 'solicitar'">
@@ -216,8 +218,8 @@
           <label>Proveedor<input type="text" [(ngModel)]="nuevaReserva.proveedor" name="proveedor" required readonly /></label>
           <label>Salida<input type="date" [(ngModel)]="nuevaReserva.fechaSalida" name="fechaSalida" required readonly /></label>
           <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" required readonly /></label>
-          <label>Precio de oferta (USD)<input type="number" [value]="nuevaReserva.monto" readonly /></label>
-          <label class="passenger-field">Pasajeros ficticios (separados por coma)<input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
+          <label>Precio de oferta (USD)<input type="text" [value]="nuevaReserva.monto ?? ''" placeholder="Se calcula desde la oferta" readonly /></label>
+          <label class="passenger-field"><span>Pasajeros ficticios (separados por coma)</span><input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
           <button type="submit" class="primary-button">Crear y validar pago <span>→</span></button>
         </form>
       </ng-container>

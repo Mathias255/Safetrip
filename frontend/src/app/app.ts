@@ -63,7 +63,7 @@ export class App implements OnDestroy {
   nuevaReserva = {
     ofertaId: '',
     destino: '',
-    monto: 0,
+    monto: null as number | null,
     tipoServicio: 'VUELO' as TipoServicio,
     proveedor: '',
     fechaSalida: '',
