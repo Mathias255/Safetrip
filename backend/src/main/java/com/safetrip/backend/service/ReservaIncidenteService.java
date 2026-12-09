@@ -7,17 +7,14 @@ import com.safetrip.backend.model.CodigoMfa;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import com.safetrip.backend.security.HmacSha256;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,24 +27,25 @@ public class ReservaIncidenteService {
     private final UsuarioRepository usuarioRepository;
     private final CodigoMfaRepository codigoMfaRepository;
     private final AuthService authService;
-    private final PasswordEncoder passwordEncoder;
     private final boolean exponerOtp;
     private final OfertaService ofertaService;
+    private final String integridadSecreto;
 
     public ReservaIncidenteService(ReservaRepository reservaRepository,
                                    UsuarioRepository usuarioRepository,
                                    CodigoMfaRepository codigoMfaRepository,
                                    AuthService authService,
-                                   PasswordEncoder passwordEncoder,
                                    @Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp,
-                                   OfertaService ofertaService) {
+                                   OfertaService ofertaService,
+                                   @Value("${safetrip.integridad.secreto}") String integridadSecreto) {
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.authService = authService;
-        this.passwordEncoder = passwordEncoder;
         this.exponerOtp = exponerOtp;
         this.ofertaService = ofertaService;
+        HmacSha256.validarSecreto(integridadSecreto, "safetrip.integridad.secreto");
+        this.integridadSecreto = integridadSecreto;
     }
 
     public List<Reserva> listarPorUsuario(String usuarioId) {
@@ -129,7 +127,7 @@ public class ReservaIncidenteService {
             codigoMfaRepository.save(codigoMfa);
             throw new IllegalStateException("El código OTP ha expirado.");
         }
-        if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+        if (!authService.verificarOtp(codigoIngresado, codigoMfa.getCodigoHash())) {
             int intentos = authService.incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             throw new IllegalArgumentException(intentos >= 3
                     ? "OTP invalidado tras 3 intentos. Crea una nueva reserva para solicitar otro."
@@ -259,22 +257,16 @@ public class ReservaIncidenteService {
     }
 
     public String calcularHashIntegridad(Reserva r) {
-        try {
-            if (r.getTipoServicio() == null && r.getProveedor() == null && r.getFechaSalida() == null
-                    && r.getFechaRegreso() == null && r.getPasajeros() == null) {
-                String legacyDatos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|" + r.getMonto();
-                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                        .digest(legacyDatos.getBytes(StandardCharsets.UTF_8)));
-            }
-            String datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|"
+        String datos;
+        if (r.getTipoServicio() == null && r.getProveedor() == null && r.getFechaSalida() == null
+                && r.getFechaRegreso() == null && r.getPasajeros() == null) {
+            datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|" + r.getMonto();
+        } else {
+            datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|"
                     + r.getTipoServicio() + "|" + r.getProveedor() + "|" + r.getFechaSalida() + "|"
                     + r.getFechaRegreso() + "|" + r.getPasajeros() + "|" + r.getMonto();
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(datos.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (Exception e) {
-            throw new RuntimeException("Error al calcular hash SHA-256", e);
         }
+        return HmacSha256.calcular(integridadSecreto, datos);
     }
 
     private void verificarPropietario(Reserva reserva, String usuarioId) {

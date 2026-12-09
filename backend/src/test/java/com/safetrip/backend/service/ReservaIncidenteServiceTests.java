@@ -5,13 +5,12 @@ import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
+import com.safetrip.backend.security.HmacSha256;
 import com.safetrip.backend.dto.ReservaRequest;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -35,14 +34,13 @@ class ReservaIncidenteServiceTests {
     private final UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
     private final CodigoMfaRepository codigoMfaRepository = mock(CodigoMfaRepository.class);
     private final AuthService authService = mock(AuthService.class);
-    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder(4);
     private ReservaIncidenteService service;
 
     @BeforeEach
     void setUp() {
         service = new ReservaIncidenteService(
-                reservaRepository, usuarioRepository, codigoMfaRepository, authService, passwordEncoder, false,
-                new OfertaService());
+                reservaRepository, usuarioRepository, codigoMfaRepository, authService, false,
+                new OfertaService(), "test-integridad-key");
     }
 
     @Test
@@ -66,6 +64,16 @@ class ReservaIncidenteServiceTests {
         verify(authService).generarYGuardarOtp("usuario-1", "PAGO", "reserva-1");
         verify(authService).registrarLog(
                 eq("RESERVA_PENDIENTE_PAGO"), eq("BAJA"), eq("usuario-1"), eq("ip"), eq("test"), anyString());
+    }
+
+    @Test
+    void integridadDeReservaSeCalculaConHmacYSecretoConfigurado() {
+        Reserva reserva = reservaPendiente();
+        String datos = "ST-TEST-001|usuario-1|Cusco|VUELO|Andes Air|2027-01-18T00:00:00Z"
+                + "|2027-01-22T00:00:00Z|[Pasajero de prueba 1]|650.0";
+
+        assertEquals(HmacSha256.calcular("test-integridad-key", datos),
+                service.calcularHashIntegridad(reserva));
     }
 
     @Test
@@ -114,6 +122,7 @@ class ReservaIncidenteServiceTests {
         reserva.setId("reserva-1");
         CodigoMfa codigo = codigoMfaValido();
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
+        when(authService.verificarOtp("123456", codigo.getCodigoHash())).thenReturn(true);
         when(codigoMfaRepository
                 .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(
                         "usuario-1", "PAGO", "reserva-1"))
@@ -227,7 +236,7 @@ class ReservaIncidenteServiceTests {
         codigo.setUsuarioId("usuario-1");
         codigo.setRecursoId("reserva-1");
         codigo.setProposito("PAGO");
-        codigo.setCodigoHash(passwordEncoder.encode("123456"));
+        codigo.setCodigoHash(HmacSha256.calcular("test-otp-pepper", "123456"));
         codigo.setExpiraEn(Instant.now().plusSeconds(300));
         codigo.setUsado(false);
         return codigo;

@@ -5,6 +5,7 @@ import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.LogSeguridadRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
+import com.safetrip.backend.security.HmacSha256;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -36,7 +37,8 @@ class AuthServiceTests {
     private final SesionSeguraService sessionService = mock(SesionSeguraService.class);
     private final MongoTemplate mongoTemplate = mock(MongoTemplate.class);
     private final AuthService service = new AuthService(
-            usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate, false);
+            usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate,
+            false, "test-otp-pepper");
 
     @Test
     void bloqueaOtpPendienteDeUnaCuentaMarcadaPorPhishing() {
@@ -85,7 +87,8 @@ class AuthServiceTests {
     @Test
     void exponerOtpEsOptInParaElPerfilDemo() {
         AuthService servicioDemo = new AuthService(
-                usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate, true);
+                usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate,
+                true, "test-otp-pepper");
         Usuario existente = new Usuario();
         existente.setId("usuario-1");
         when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(existente));
@@ -99,6 +102,23 @@ class AuthServiceTests {
 
         assertEquals(conocido.keySet(), desconocido.keySet());
         assertEquals(6, ((String) desconocido.get("codigoOtpSimulado")).length());
+    }
+
+    @Test
+    void otpSeAlmacenaConHmacYSeVerificaConPepper() {
+        when(codigoMfaRepository.save(any(CodigoMfa.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        String codigo = service.generarYGuardarOtp("usuario-1", "LOGIN");
+        org.mockito.ArgumentCaptor<CodigoMfa> codigoGuardado =
+                org.mockito.ArgumentCaptor.forClass(CodigoMfa.class);
+        verify(codigoMfaRepository).save(codigoGuardado.capture());
+
+        assertEquals(HmacSha256.calcular("test-otp-pepper", codigo), codigoGuardado.getValue().getCodigoHash());
+        assertEquals(64, codigoGuardado.getValue().getCodigoHash().length());
+        assertTrue(service.verificarOtp(codigo, codigoGuardado.getValue().getCodigoHash()));
+        String codigoIncorrecto = "000000".equals(codigo) ? "000001" : "000000";
+        assertFalse(service.verificarOtp(codigoIncorrecto, codigoGuardado.getValue().getCodigoHash()));
     }
 
     @Test

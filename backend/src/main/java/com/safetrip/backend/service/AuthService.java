@@ -6,11 +6,14 @@ import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.LogSeguridadRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
+import com.safetrip.backend.security.HmacSha256;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.security.SecureRandom;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -32,6 +35,7 @@ public class AuthService {
     private final SesionSeguraService sessionService;
     private final MongoTemplate mongoTemplate;
     private final boolean exponerOtp;
+    private final String otpPepper;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(UsuarioRepository usuarioRepository,
@@ -40,7 +44,8 @@ public class AuthService {
                        PasswordEncoder passwordEncoder,
                        SesionSeguraService sessionService,
                        MongoTemplate mongoTemplate,
-                       @org.springframework.beans.factory.annotation.Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp) {
+                       @org.springframework.beans.factory.annotation.Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp,
+                       @org.springframework.beans.factory.annotation.Value("${safetrip.otp.pepper}") String otpPepper) {
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.logSeguridadRepository = logSeguridadRepository;
@@ -48,6 +53,8 @@ public class AuthService {
         this.sessionService = sessionService;
         this.mongoTemplate = mongoTemplate;
         this.exponerOtp = exponerOtp;
+        HmacSha256.validarSecreto(otpPepper, "safetrip.otp.pepper");
+        this.otpPepper = otpPepper;
     }
 
     public Usuario registrar(String nombre, String email, String password, String ipOrigen, String dispositivo) {
@@ -166,7 +173,7 @@ public class AuthService {
             throw new IllegalStateException("El código OTP ha expirado.");
         }
 
-        if (!passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+        if (!verificarOtp(codigoIngresado, codigoMfa.getCodigoHash())) {
             int intentos = incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             registrarLog("MFA_FALLIDO", "ALTA", usuarioId, ipOrigen, dispositivo, "Código OTP incorrecto");
             throw new IllegalArgumentException(intentos >= 3
@@ -224,7 +231,7 @@ public class AuthService {
             codigoMfaRepository.save(codigoMfa);
             throw new IllegalArgumentException("El código OTP ha expirado.");
         }
-        if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
+        if (!verificarOtp(codigoIngresado, codigoMfa.getCodigoHash())) {
             int intentos = incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             throw new IllegalArgumentException(intentos >= 3
                     ? "Código invalidado tras 3 intentos. Solicita uno nuevo."
@@ -254,13 +261,20 @@ public class AuthService {
         CodigoMfa mfa = new CodigoMfa();
         mfa.setUsuarioId(usuarioId);
         mfa.setRecursoId(recursoId);
-        mfa.setCodigoHash(passwordEncoder.encode(codigoPlano));
+        mfa.setCodigoHash(HmacSha256.calcular(otpPepper, codigoPlano));
         mfa.setProposito(proposito);
         mfa.setExpiraEn(Instant.now().plus(5, ChronoUnit.MINUTES));
         mfa.setUsado(false);
         mfa.setCreadoEn(Instant.now());
         codigoMfaRepository.save(mfa);
         return codigoPlano;
+    }
+
+    public boolean verificarOtp(String codigoIngresado, String codigoHash) {
+        if (codigoIngresado == null || codigoHash == null) return false;
+        byte[] esperado = HmacSha256.calcular(otpPepper, codigoIngresado).getBytes(StandardCharsets.US_ASCII);
+        byte[] almacenado = codigoHash.getBytes(StandardCharsets.US_ASCII);
+        return MessageDigest.isEqual(esperado, almacenado);
     }
 
     public CodigoMfa incrementarIntentosOtp(CodigoMfa codigo) {
