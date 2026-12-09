@@ -10,6 +10,7 @@ describe('App', () => {
       providers: [{
         provide: ApiService,
         useValue: {
+          listarOfertas: () => of([]),
           listarLogs: () => of([]),
           listarReservas: () => of([]),
         },
@@ -46,6 +47,11 @@ describe('App', () => {
 
   it('filters public offers by the selected destination', () => {
     const app = TestBed.createComponent(App).componentInstance;
+    app.ofertasDemo = [
+      { id: 'vuelo-lima', tipoServicio: 'VUELO', destino: 'Lima, Perú', proveedor: 'Pacífico Airways', salida: '2027-02-08', regreso: '2027-02-12', precio: 360, descripcion: 'Vuelo demo' },
+      { id: 'hotel-lima', tipoServicio: 'HOTEL', destino: 'Lima, Perú', proveedor: 'Costa Verde Demo', salida: '2027-02-08', regreso: '2027-02-12', precio: 460, descripcion: 'Hotel demo' },
+      { id: 'vuelo-cusco', tipoServicio: 'VUELO', destino: 'Cusco, Perú', proveedor: 'Andes Air', salida: '2027-01-18', regreso: '2027-01-22', precio: 430, descripcion: 'Vuelo demo' },
+    ];
     app.busquedaPublica.destino = 'Lima';
 
     app.buscarDesdePortada();

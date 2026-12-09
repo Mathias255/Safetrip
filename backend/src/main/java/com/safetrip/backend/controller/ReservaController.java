@@ -1,6 +1,8 @@
 package com.safetrip.backend.controller;
 
+import com.safetrip.backend.dto.ReservaRequest;
 import com.safetrip.backend.model.Reserva;
+import jakarta.validation.Valid;
 import com.safetrip.backend.service.ReservaIncidenteService;
 import org.springframework.security.core.Authentication;
 import org.springframework.http.HttpStatus;
@@ -37,10 +39,9 @@ public class ReservaController {
     }
 
     @PostMapping
-    public ResponseEntity<?> crear(@RequestBody Reserva reserva, Authentication authentication) {
+    public ResponseEntity<?> crear(@Valid @RequestBody ReservaRequest reserva, Authentication authentication) {
         try {
-            reserva.setUsuarioId(authentication.getName());
-            Map<String, Object> creada = reservaService.crearReserva(reserva);
+            Map<String, Object> creada = reservaService.crearReserva(authentication.getName(), reserva);
             return ResponseEntity.status(HttpStatus.CREATED).body(creada);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));

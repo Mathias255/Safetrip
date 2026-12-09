@@ -5,6 +5,9 @@ import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
+import com.safetrip.backend.dto.ReservaRequest;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -20,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class ReservaIncidenteServiceTests {
@@ -34,7 +38,8 @@ class ReservaIncidenteServiceTests {
     @BeforeEach
     void setUp() {
         service = new ReservaIncidenteService(
-                reservaRepository, usuarioRepository, codigoMfaRepository, authService, passwordEncoder, false);
+                reservaRepository, usuarioRepository, codigoMfaRepository, authService, passwordEncoder, false,
+                new OfertaService());
     }
 
     @Test
@@ -47,12 +52,53 @@ class ReservaIncidenteServiceTests {
         });
         when(authService.generarYGuardarOtp("usuario-1", "PAGO", "reserva-1")).thenReturn("123456");
 
-        Map<String, Object> resultado = service.crearReserva(reservaPendiente());
+        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitudReserva());
 
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("PENDIENTE_PAGO", creada.getEstado());
+        assertEquals(430, creada.getMonto());
         org.junit.jupiter.api.Assertions.assertFalse(resultado.containsKey("codigoOtpSimulado"));
         verify(authService).generarYGuardarOtp("usuario-1", "PAGO", "reserva-1");
+    }
+
+    @Test
+    void idEnviadoEnElJsonNoSobrescribeReservaDeOtroUsuario() throws Exception {
+        Reserva existente = reservaPendiente();
+        existente.setId("reserva-de-otro");
+        existente.setUsuarioId("usuario-otro");
+        when(usuarioRepository.existsById("usuario-1")).thenReturn(true);
+        when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> {
+            Reserva nueva = invocation.getArgument(0);
+            assertEquals(null, nueva.getId());
+            nueva.setId("reserva-nueva");
+            return nueva;
+        });
+        when(authService.generarYGuardarOtp("usuario-1", "PAGO", "reserva-nueva")).thenReturn("123456");
+
+        ObjectMapper mapper = new ObjectMapper()
+                .rebuild()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                .build();
+        ReservaRequest solicitud = mapper.readValue("""
+                {
+                  "id": "reserva-de-otro",
+                  "ofertaId": "vuelo-cusco",
+                  "destino": "Cusco, Perú",
+                  "tipoServicio": "VUELO",
+                  "proveedor": "Andes Air",
+                  "fechaSalida": "2027-01-18",
+                  "fechaRegreso": "2027-01-22",
+                  "pasajeros": ["Pasajero de prueba 1"]
+                }
+                """, ReservaRequest.class);
+
+        Map<String, Object> resultado = service.crearReserva("usuario-1", solicitud);
+
+        Reserva creada = (Reserva) resultado.get("reserva");
+        assertEquals("reserva-nueva", creada.getId());
+        assertEquals("usuario-1", creada.getUsuarioId());
+        assertEquals("usuario-otro", existente.getUsuarioId());
+        verify(reservaRepository, never()).findById("reserva-de-otro");
     }
 
     @Test
@@ -106,6 +152,18 @@ class ReservaIncidenteServiceTests {
         reserva.setFechaRegreso(Instant.parse("2027-01-22T00:00:00Z"));
         reserva.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
         return reserva;
+    }
+
+    private ReservaRequest solicitudReserva() {
+        ReservaRequest solicitud = new ReservaRequest();
+        solicitud.setOfertaId("vuelo-cusco");
+        solicitud.setDestino("Cusco, Perú");
+        solicitud.setTipoServicio("VUELO");
+        solicitud.setProveedor("Andes Air");
+        solicitud.setFechaSalida(java.time.LocalDate.parse("2027-01-18"));
+        solicitud.setFechaRegreso(java.time.LocalDate.parse("2027-01-22"));
+        solicitud.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
+        return solicitud;
     }
 
     private CodigoMfa codigoMfaValido() {

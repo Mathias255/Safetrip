@@ -39,6 +39,10 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/auth/restablecer-clave`, { email, codigo, nuevaPassword });
   }
 
+  listarOfertas(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/ofertas`);
+  }
+
   listarReservas(usuarioId: string): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/reservas/usuario/${usuarioId}`, this.opcionesAutorizadas());
   }

@@ -209,16 +209,23 @@
 
     <section *ngIf="usuarioActual && pestanaActiva === 'reservas'" class="panel">
       <div class="section-heading"><div><p class="eyebrow">ITINERARIOS Y PAGOS</p><h2>Mis reservas</h2></div><span class="safe-chip">✓ Aprobación MFA</span></div>
-      <form (ngSubmit)="agregarReserva()" class="booking-form booking-details-form">
-        <label>Destino<input type="text" [(ngModel)]="nuevaReserva.destino" name="destino" required placeholder="Destino" /></label>
-        <label>Tipo<select [(ngModel)]="nuevaReserva.tipoServicio" name="tipoServicio"><option value="VUELO">Vuelo</option><option value="HOTEL">Hotel</option></select></label>
-        <label>Proveedor<input type="text" [(ngModel)]="nuevaReserva.proveedor" name="proveedor" required placeholder="Proveedor demo" /></label>
-        <label>Salida<input type="date" [(ngModel)]="nuevaReserva.fechaSalida" name="fechaSalida" required /></label>
-        <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" required /></label>
-        <label>Monto (USD)<input type="number" [(ngModel)]="nuevaReserva.monto" name="monto" required min="1" step="0.01" /></label>
-        <label class="passenger-field">Pasajeros ficticios (separados por coma)<input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
-        <button type="submit" class="primary-button">Crear y validar pago <span>→</span></button>
-      </form>
+      <ng-container *ngIf="nuevaReserva.ofertaId; else elegirOferta">
+        <form (ngSubmit)="agregarReserva()" class="booking-form booking-details-form">
+          <label>Destino<input type="text" [(ngModel)]="nuevaReserva.destino" name="destino" required readonly /></label>
+          <label>Tipo<input type="text" [value]="nuevaReserva.tipoServicio" readonly /></label>
+          <label>Proveedor<input type="text" [(ngModel)]="nuevaReserva.proveedor" name="proveedor" required readonly /></label>
+          <label>Salida<input type="date" [(ngModel)]="nuevaReserva.fechaSalida" name="fechaSalida" required readonly /></label>
+          <label>Regreso<input type="date" [(ngModel)]="nuevaReserva.fechaRegreso" name="fechaRegreso" required readonly /></label>
+          <label>Precio de oferta (USD)<input type="number" [value]="nuevaReserva.monto" readonly /></label>
+          <label class="passenger-field">Pasajeros ficticios (separados por coma)<input type="text" [(ngModel)]="nuevaReserva.pasajerosTexto" name="pasajeros" required placeholder="Pasajero de prueba 1" /></label>
+          <button type="submit" class="primary-button">Crear y validar pago <span>→</span></button>
+        </form>
+      </ng-container>
+      <ng-template #elegirOferta>
+        <div class="empty-state">Primero elige una oferta del catálogo para crear una reserva con precio validado por el servidor.
+          <button type="button" class="text-button" (click)="pestanaActiva = 'buscar'">Buscar viajes →</button>
+        </div>
+      </ng-template>
 
       <div *ngIf="pagoPendiente" class="payment-box">
         <div><p class="eyebrow">AUTORIZACIÓN DE PAGO</p><h3>Un paso antes de confirmar</h3><p class="muted">La reserva seguirá pendiente hasta verificar el OTP.</p></div>

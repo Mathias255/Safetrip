@@ -1,4 +1,4 @@
-import { Component, HostListener, OnDestroy } from '@angular/core';
+import { afterNextRender, Component, HostListener, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from './services/api.service';
@@ -61,7 +61,7 @@ export class App implements OnDestroy {
   reservas: any[] = [];
   detalleReservaId = '';
   nuevaReserva = {
-    codigoReserva: '',
+    ofertaId: '',
     destino: '',
     monto: 0,
     tipoServicio: 'VUELO' as TipoServicio,
@@ -81,16 +81,16 @@ export class App implements OnDestroy {
   filtroFechaRegreso = '';
   filtroPrecioMaximo = 2000;
 
-  readonly ofertasDemo: OfertaViaje[] = [
-    { id: 'vuelo-cusco', tipoServicio: 'VUELO', destino: 'Cusco, Perú', proveedor: 'Andes Air', salida: '2027-01-18', regreso: '2027-01-22', precio: 430, descripcion: 'Vuelo ida y vuelta · equipaje de mano' },
-    { id: 'hotel-cusco', tipoServicio: 'HOTEL', destino: 'Cusco, Perú', proveedor: 'Casa Andina Demo', salida: '2027-01-18', regreso: '2027-01-22', precio: 520, descripcion: '4 noches · desayuno incluido' },
-    { id: 'vuelo-lima', tipoServicio: 'VUELO', destino: 'Lima, Perú', proveedor: 'Pacífico Airways', salida: '2027-02-08', regreso: '2027-02-12', precio: 360, descripcion: 'Vuelo ida y vuelta · tarifa demo' },
-    { id: 'hotel-lima', tipoServicio: 'HOTEL', destino: 'Lima, Perú', proveedor: 'Costa Verde Demo', salida: '2027-02-08', regreso: '2027-02-12', precio: 460, descripcion: '4 noches · cancelación demo' },
-    { id: 'vuelo-madrid', tipoServicio: 'VUELO', destino: 'Madrid, España', proveedor: 'Iberia Demo', salida: '2027-03-10', regreso: '2027-03-18', precio: 890, descripcion: 'Vuelo ida y vuelta · clase económica' },
-    { id: 'hotel-madrid', tipoServicio: 'HOTEL', destino: 'Madrid, España', proveedor: 'Centro Madrid Demo', salida: '2027-03-10', regreso: '2027-03-18', precio: 760, descripcion: '8 noches · tarifa de demostración' }
-  ];
+  ofertasDemo: OfertaViaje[] = [];
 
-  constructor(private api: ApiService) {}
+  constructor(private api: ApiService) {
+    afterNextRender(() => {
+      this.api.listarOfertas().subscribe({
+        next: ofertas => this.ofertasDemo = ofertas,
+        error: err => this.error = this.mensajeError(err, 'No se pudieron cargar las ofertas.')
+      });
+    });
+  }
 
   ngOnDestroy(): void {
     this.detenerTemporizadorInactividad();
@@ -307,13 +307,13 @@ export class App implements OnDestroy {
 
   seleccionarOferta(oferta: OfertaViaje): void {
     this.nuevaReserva = {
-      codigoReserva: `ST-${Date.now().toString().slice(-8)}`,
+      ofertaId: oferta.id,
       destino: oferta.destino,
       monto: oferta.precio,
       tipoServicio: oferta.tipoServicio,
       proveedor: oferta.proveedor,
-      fechaSalida: oferta.salida,
-      fechaRegreso: oferta.regreso,
+      fechaSalida: oferta.salida.slice(0, 10),
+      fechaRegreso: oferta.regreso.slice(0, 10),
       pasajerosTexto: 'Pasajero de prueba 1'
     };
     this.pestanaActiva = 'reservas';
@@ -327,13 +327,12 @@ export class App implements OnDestroy {
     }
     const pasajeros = this.nuevaReserva.pasajerosTexto.split(',').map(nombre => nombre.trim()).filter(Boolean);
     const payload = {
-      codigoReserva: this.nuevaReserva.codigoReserva || `ST-${Date.now().toString().slice(-8)}`,
+      ofertaId: this.nuevaReserva.ofertaId,
       destino: this.nuevaReserva.destino,
-      monto: Number(this.nuevaReserva.monto),
       tipoServicio: this.nuevaReserva.tipoServicio,
       proveedor: this.nuevaReserva.proveedor,
-      fechaSalida: this.fechaIso(this.nuevaReserva.fechaSalida),
-      fechaRegreso: this.fechaIso(this.nuevaReserva.fechaRegreso),
+      fechaSalida: this.nuevaReserva.fechaSalida,
+      fechaRegreso: this.nuevaReserva.fechaRegreso,
       pasajeros
     };
     this.limpiarAlertas();
@@ -495,10 +494,6 @@ export class App implements OnDestroy {
     let texto = String(valor ?? '').replace(/"/g, '""');
     if (/^[=+\-@]/.test(texto)) texto = `'${texto}`;
     return `"${texto}"`;
-  }
-
-  private fechaIso(fecha: string): string | null {
-    return fecha ? `${fecha}T00:00:00Z` : null;
   }
 
   private mensajeError(error: any, fallback: string): string {

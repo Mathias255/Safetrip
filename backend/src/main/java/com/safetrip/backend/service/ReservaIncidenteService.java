@@ -1,5 +1,6 @@
 package com.safetrip.backend.service;
 
+import com.safetrip.backend.dto.ReservaRequest;
 import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.model.CodigoMfa;
@@ -13,12 +14,14 @@ import org.springframework.beans.factory.annotation.Value;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 @Service
 public class ReservaIncidenteService {
@@ -29,41 +32,56 @@ public class ReservaIncidenteService {
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
     private final boolean exponerOtp;
+    private final OfertaService ofertaService;
 
     public ReservaIncidenteService(ReservaRepository reservaRepository,
                                    UsuarioRepository usuarioRepository,
                                    CodigoMfaRepository codigoMfaRepository,
                                    AuthService authService,
                                    PasswordEncoder passwordEncoder,
-                                   @Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp) {
+                                   @Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp,
+                                   OfertaService ofertaService) {
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.authService = authService;
         this.passwordEncoder = passwordEncoder;
         this.exponerOtp = exponerOtp;
+        this.ofertaService = ofertaService;
     }
 
     public List<Reserva> listarPorUsuario(String usuarioId) {
         return reservaRepository.findByUsuarioId(usuarioId);
     }
 
-    public Map<String, Object> crearReserva(Reserva reserva) {
-        if (reserva.getUsuarioId() == null || !usuarioRepository.existsById(reserva.getUsuarioId())) {
+    public Map<String, Object> crearReserva(String usuarioId, ReservaRequest request) {
+        if (usuarioId == null || !usuarioRepository.existsById(usuarioId)) {
             throw new IllegalArgumentException("Usuario no encontrado.");
         }
-        if (reserva.getDestino() == null || reserva.getDestino().isBlank()
-                || reserva.getMonto() <= 0 || reserva.getCodigoReserva() == null
-                || reserva.getCodigoReserva().isBlank() || reserva.getFechaSalida() == null
-                || reserva.getFechaRegreso() == null || reserva.getFechaRegreso().isBefore(reserva.getFechaSalida())) {
-            throw new IllegalArgumentException("Completa destino, fechas, código y monto válido.");
-        }
-        if (reserva.getPasajeros() == null || reserva.getPasajeros().isEmpty()
-                || reserva.getPasajeros().size() > 8
-                || reserva.getPasajeros().stream().anyMatch(nombre -> nombre == null || nombre.isBlank())) {
-            throw new IllegalArgumentException("Agrega entre 1 y 8 pasajeros de prueba.");
+        if (request.getFechaRegreso().isBefore(request.getFechaSalida())) {
+            throw new IllegalArgumentException("La fecha de regreso debe ser posterior a la salida.");
         }
 
+        OfertaService.Oferta oferta = ofertaService.buscar(request.getOfertaId());
+        if (!oferta.destino().equals(request.getDestino())
+                || !oferta.tipoServicio().equals(request.getTipoServicio())
+                || !oferta.proveedor().equals(request.getProveedor())
+                || !oferta.salida().equals(request.getFechaSalida())
+                || !oferta.regreso().equals(request.getFechaRegreso())) {
+            throw new IllegalArgumentException("Los datos no corresponden a la oferta seleccionada.");
+        }
+
+        Reserva reserva = new Reserva();
+        reserva.setId(null);
+        reserva.setCodigoReserva("ST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        reserva.setUsuarioId(usuarioId);
+        reserva.setDestino(oferta.destino());
+        reserva.setTipoServicio(oferta.tipoServicio());
+        reserva.setProveedor(oferta.proveedor());
+        reserva.setFechaSalida(oferta.salida().atStartOfDay(ZoneOffset.UTC).toInstant());
+        reserva.setFechaRegreso(oferta.regreso().atStartOfDay(ZoneOffset.UTC).toInstant());
+        reserva.setPasajeros(new ArrayList<>(request.getPasajeros()));
+        reserva.setMonto(oferta.precio());
         reserva.setEstado("PENDIENTE_PAGO");
         reserva.setActualizadoEn(Instant.now());
         reserva.setRespaldoCreadoEn(Instant.now());
