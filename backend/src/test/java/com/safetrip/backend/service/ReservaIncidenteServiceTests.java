@@ -132,6 +132,12 @@ class ReservaIncidenteServiceTests {
                 .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(
                         "usuario-1", "PAGO", "reserva-1"))
                 .thenReturn(Optional.of(codigo));
+        when(authService.incrementarIntentosOtp(any(CodigoMfa.class))).thenAnswer(invocation -> {
+            CodigoMfa intento = invocation.getArgument(0);
+            intento.setIntentosFallidos(intento.getIntentosFallidos() + 1);
+            if (intento.getIntentosFallidos() >= 3) intento.setUsado(true);
+            return intento;
+        });
 
         for (int intento = 0; intento < 3; intento++) {
             assertThrows(IllegalArgumentException.class,
@@ -213,6 +219,7 @@ class ReservaIncidenteServiceTests {
 
     private CodigoMfa codigoMfaValido() {
         CodigoMfa codigo = new CodigoMfa();
+        codigo.setId("otp-1");
         codigo.setUsuarioId("usuario-1");
         codigo.setRecursoId("reserva-1");
         codigo.setProposito("PAGO");

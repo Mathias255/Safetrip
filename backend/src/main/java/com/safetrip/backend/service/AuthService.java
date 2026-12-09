@@ -15,6 +15,11 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 @Service
 public class AuthService {
@@ -25,6 +30,7 @@ public class AuthService {
     private final LogSeguridadRepository logSeguridadRepository;
     private final PasswordEncoder passwordEncoder;
     private final SesionSeguraService sessionService;
+    private final MongoTemplate mongoTemplate;
     private final boolean exponerOtp;
     private final SecureRandom random = new SecureRandom();
 
@@ -33,12 +39,14 @@ public class AuthService {
                        LogSeguridadRepository logSeguridadRepository,
                        PasswordEncoder passwordEncoder,
                        SesionSeguraService sessionService,
+                       MongoTemplate mongoTemplate,
                        @org.springframework.beans.factory.annotation.Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp) {
         this.usuarioRepository = usuarioRepository;
         this.codigoMfaRepository = codigoMfaRepository;
         this.logSeguridadRepository = logSeguridadRepository;
         this.passwordEncoder = passwordEncoder;
         this.sessionService = sessionService;
+        this.mongoTemplate = mongoTemplate;
         this.exponerOtp = exponerOtp;
     }
 
@@ -158,12 +166,7 @@ public class AuthService {
         }
 
         if (!passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
-            int intentos = codigoMfa.getIntentosFallidos() + 1;
-            codigoMfa.setIntentosFallidos(intentos);
-            if (intentos >= 3) {
-                codigoMfa.setUsado(true);
-            }
-            codigoMfaRepository.save(codigoMfa);
+            int intentos = incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             registrarLog("MFA_FALLIDO", "ALTA", usuarioId, ipOrigen, dispositivo, "Código OTP incorrecto");
             throw new IllegalArgumentException(intentos >= 3
                     ? "Código OTP invalidado tras 3 intentos. Inicia sesión para solicitar otro."
@@ -221,10 +224,7 @@ public class AuthService {
             throw new IllegalArgumentException("El código OTP ha expirado.");
         }
         if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
-            int intentos = codigoMfa.getIntentosFallidos() + 1;
-            codigoMfa.setIntentosFallidos(intentos);
-            if (intentos >= 3) codigoMfa.setUsado(true);
-            codigoMfaRepository.save(codigoMfa);
+            int intentos = incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             throw new IllegalArgumentException(intentos >= 3
                     ? "Código invalidado tras 3 intentos. Solicita uno nuevo."
                     : "Código incorrecto. Intentos: " + intentos + "/3");
@@ -260,6 +260,32 @@ public class AuthService {
         mfa.setCreadoEn(Instant.now());
         codigoMfaRepository.save(mfa);
         return codigoPlano;
+    }
+
+    public CodigoMfa incrementarIntentosOtp(CodigoMfa codigo) {
+        if (codigo.getId() == null) {
+            throw new IllegalStateException("El código OTP no tiene identificador persistido.");
+        }
+
+        FindAndModifyOptions options = FindAndModifyOptions.options().returnNew(true);
+        Query intentosDisponibles = Query.query(Criteria.where("_id").is(codigo.getId())
+                .and("usado").is(false)
+                .and("intentosFallidos").lt(2));
+        CodigoMfa actualizado = mongoTemplate.findAndModify(
+                intentosDisponibles, new Update().inc("intentosFallidos", 1), options, CodigoMfa.class);
+        if (actualizado != null) return actualizado;
+
+        Query ultimoIntento = Query.query(Criteria.where("_id").is(codigo.getId())
+                .and("usado").is(false)
+                .and("intentosFallidos").is(2));
+        actualizado = mongoTemplate.findAndModify(
+                ultimoIntento,
+                new Update().inc("intentosFallidos", 1).set("usado", true),
+                options,
+                CodigoMfa.class);
+        if (actualizado != null) return actualizado;
+
+        throw new IllegalStateException("El código OTP ya no acepta intentos.");
     }
 
     public void invalidarCodigosPendientes(String usuarioId) {

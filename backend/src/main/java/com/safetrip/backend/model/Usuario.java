@@ -1,6 +1,7 @@
 package com.safetrip.backend.model;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 
@@ -10,6 +11,7 @@ public class Usuario {
     @Id
     private String id;
     private String nombre;
+    @Indexed(name = "email_1", unique = true)
     private String email;
     private String passwordHash;
     private boolean mfaHabilitado;

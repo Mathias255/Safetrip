@@ -129,12 +129,7 @@ public class ReservaIncidenteService {
             throw new IllegalStateException("El código OTP ha expirado.");
         }
         if (codigoIngresado == null || !passwordEncoder.matches(codigoIngresado, codigoMfa.getCodigoHash())) {
-            int intentos = codigoMfa.getIntentosFallidos() + 1;
-            codigoMfa.setIntentosFallidos(intentos);
-            if (intentos >= 3) {
-                codigoMfa.setUsado(true);
-            }
-            codigoMfaRepository.save(codigoMfa);
+            int intentos = authService.incrementarIntentosOtp(codigoMfa).getIntentosFallidos();
             throw new IllegalArgumentException(intentos >= 3
                     ? "OTP invalidado tras 3 intentos. Crea una nueva reserva para solicitar otro."
                     : "Código OTP incorrecto. Intentos: " + intentos + "/3");

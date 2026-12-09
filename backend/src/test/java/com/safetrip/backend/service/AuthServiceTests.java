@@ -5,6 +5,10 @@ import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.LogSeguridadRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -30,8 +34,9 @@ class AuthServiceTests {
     private final LogSeguridadRepository logRepository = mock(LogSeguridadRepository.class);
     private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
     private final SesionSeguraService sessionService = mock(SesionSeguraService.class);
+    private final MongoTemplate mongoTemplate = mock(MongoTemplate.class);
     private final AuthService service = new AuthService(
-            usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, false);
+            usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate, false);
 
     @Test
     void bloqueaOtpPendienteDeUnaCuentaMarcadaPorPhishing() {
@@ -80,7 +85,7 @@ class AuthServiceTests {
     @Test
     void exponerOtpEsOptInParaElPerfilDemo() {
         AuthService servicioDemo = new AuthService(
-                usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, true);
+                usuarioRepository, codigoMfaRepository, logRepository, passwordEncoder, sessionService, mongoTemplate, true);
         Usuario existente = new Usuario();
         existente.setId("usuario-1");
         when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(existente));
@@ -149,6 +154,38 @@ class AuthServiceTests {
                 () -> service.registrar("Ana", "ana@example.com", "SafeTrip2026!Clave"));
 
         assertEquals("No se pudo completar el registro.", error.getMessage());
+    }
+
+    @Test
+    void tercerIntentoOtpSeIncrementaAtomicaYMarcaElCodigoComoUsado() {
+        CodigoMfa otp = new CodigoMfa();
+        otp.setId("otp-1");
+        CodigoMfa actualizado = new CodigoMfa();
+        actualizado.setId("otp-1");
+        actualizado.setIntentosFallidos(3);
+        actualizado.setUsado(true);
+        when(mongoTemplate.findAndModify(
+                org.mockito.ArgumentMatchers.any(Query.class),
+                org.mockito.ArgumentMatchers.any(Update.class),
+                org.mockito.ArgumentMatchers.any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class)))
+                .thenReturn(null)
+                .thenReturn(actualizado);
+
+        CodigoMfa resultado = service.incrementarIntentosOtp(otp);
+
+        assertEquals(3, resultado.getIntentosFallidos());
+        assertTrue(resultado.isUsado());
+        org.mockito.ArgumentCaptor<Update> updates = org.mockito.ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate, times(2)).findAndModify(
+                org.mockito.ArgumentMatchers.any(Query.class),
+                updates.capture(),
+                org.mockito.ArgumentMatchers.any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class));
+        assertEquals(1, updates.getAllValues().get(0).getUpdateObject()
+                .get("$inc", org.bson.Document.class).getInteger("intentosFallidos"));
+        assertEquals(true, updates.getAllValues().get(1).getUpdateObject()
+                .get("$set", org.bson.Document.class).getBoolean("usado"));
     }
 
     private Usuario usuarioParaLogin() {

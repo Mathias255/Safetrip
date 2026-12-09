@@ -1,6 +1,7 @@
 package com.safetrip.backend.model;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import java.time.Instant;
 
@@ -13,6 +14,7 @@ public class CodigoMfa {
     private String recursoId;
     private String codigoHash;
     private String proposito;
+    @Indexed(expireAfter = "0s")
     private Instant expiraEn;
     private boolean usado;
     private int intentosFallidos;
