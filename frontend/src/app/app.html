@@ -183,7 +183,7 @@
           <p *ngIf="reservasProximas.length === 0" class="empty-state">Todavía no tienes viajes. Busca una oferta para empezar.</p>
         </section>
         <section class="panel"><div class="section-heading"><div><p class="eyebrow">MONITOREO</p><h2>Alertas recientes</h2></div><button class="text-button" (click)="pestanaActiva = 'incidentes'">Bitácora →</button></div>
-          <article *ngFor="let alerta of alertasRecientes" class="dashboard-alert"><span class="alert-mark">!</span><div><strong>{{ alerta.tipoEvento }}</strong><small>{{ alerta.detalle }}</small></div></article>
+          <article *ngFor="let alerta of alertasRecientes" class="dashboard-alert"><span class="alert-mark">!</span><div><strong>{{ alerta.resumen }}</strong><small>{{ alerta.detalle }}</small></div><span class="severity-badge" [ngClass]="claseSeveridad(alerta.severidad)">{{ etiquetaSeveridad(alerta.severidad) }}</span></article>
           <p *ngIf="alertasRecientes.length === 0" class="empty-state">Sin alertas de prioridad alta.</p>
         </section>
       </div>
@@ -266,15 +266,16 @@
       <p class="muted">La ubicación es aproximada: esta demo solo muestra la IP y no consulta un servicio de geolocalización.</p>
       <button class="danger-button close-sessions-button" (click)="cerrarOtrasSesiones()">Cerrar las demás sesiones</button>
       <div class="session-list">
-        <article *ngFor="let sesion of sesiones" class="session-card">
+        <article *ngFor="let sesion of sesionesVisibles" class="session-card">
           <span class="session-indicator" [class.inactive]="!sesion.activa"></span>
-          <div><strong>{{ sesion.dispositivo }}</strong><small>{{ sesion.ipOrigen }} · {{ sesion.ubicacionAproximada }}</small><small>Último acceso: {{ sesion.ultimoAccesoEn | date:'medium' }}</small></div>
+          <div><strong>{{ dispositivoLegible(sesion.dispositivo) }} <span *ngIf="sesion.id === usuarioActual.sesionId" class="current-session">Esta sesión</span></strong><small>{{ etiquetaIp(sesion.ipOrigen) }} · {{ etiquetaIp(sesion.ipOrigen) === 'Este equipo' ? 'Equipo actual' : sesion.ubicacionAproximada }}</small><small>Último acceso: {{ sesion.ultimoAccesoEn | date:'medium' }}</small></div>
           <span class="session-state">{{ sesion.activa ? 'Activa' : 'Cerrada' }}</span>
         </article>
         <p *ngIf="sesiones.length === 0" class="empty-state">No hay actividad registrada.</p>
+        <button *ngIf="sesiones.length > 5" class="text-button" (click)="mostrarTodasSesiones = !mostrarTodasSesiones">{{ mostrarTodasSesiones ? 'Ver menos' : 'Ver más sesiones' }}</button>
       </div>
       <div class="activity-log"><h3>Últimos accesos</h3>
-        <article *ngFor="let evento of logs.slice(0, 5)" class="activity-row"><strong>{{ evento.tipoEvento }}</strong><span>{{ evento.dispositivo }} · {{ evento.ipOrigen }}</span><small>{{ evento.fechaEvento | date:'medium' }}</small></article>
+        <article *ngFor="let evento of logs.slice(0, 5)" class="activity-row"><strong>{{ etiquetaEvento(evento.tipoEvento) }}</strong><span>{{ dispositivoLegible(evento.dispositivo) }} · {{ etiquetaIp(evento.ipOrigen) }}</span><span class="severity-badge" [ngClass]="claseSeveridad(evento.severidad)">{{ etiquetaSeveridad(evento.severidad) }}</span><small>{{ evento.fechaEvento | date:'medium' }}</small></article>
       </div>
     </section>
 
@@ -300,7 +301,7 @@
       </div>
       <div class="log-list">
         <article class="log-item" *ngFor="let log of logsFiltrados"><span class="log-dot" [class.critical]="log.severidad === 'CRITICA'"></span>
-          <div><strong>{{ log.tipoEvento }}</strong><p>{{ log.detalle }}</p><small>{{ log.dispositivo }} · {{ log.ipOrigen }} · {{ log.fechaEvento | date:'short' }}</small></div><span class="severity">{{ log.severidad }}</span>
+          <div><strong>{{ etiquetaEvento(log.tipoEvento) }}</strong><p>{{ log.detalle }}</p><small>{{ dispositivoLegible(log.dispositivo) }} · {{ etiquetaIp(log.ipOrigen) }} · {{ log.fechaEvento | date:'short' }}</small></div><span class="severity-badge" [ngClass]="claseSeveridad(log.severidad)">{{ etiquetaSeveridad(log.severidad) }}</span>
         </article>
         <p *ngIf="logsFiltrados.length === 0" class="empty-state">No hay eventos con esos filtros.</p>
       </div>

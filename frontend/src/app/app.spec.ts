@@ -74,4 +74,15 @@ describe('App', () => {
     expect(app.pestanaActiva).toBe('inicio');
     expect(app.authOpen).toBe(false);
   });
+
+  it('presents readable event, severity, device and local address labels', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+
+    expect(app.etiquetaEvento('LOGIN_EXITOSO')).toBe('Inicio de sesión exitoso');
+    expect(app.etiquetaEvento('INTENTO_ACCESO_BLOQUEADO')).toBe('Intento de acceso bloqueado');
+    expect(app.etiquetaSeveridad('CRITICA')).toBe('Crítica');
+    expect(app.dispositivoLegible('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'))
+      .toBe('Chrome en Windows');
+    expect(app.etiquetaIp('0:0:0:0:0:0:0:1')).toBe('Este equipo');
+  });
 });

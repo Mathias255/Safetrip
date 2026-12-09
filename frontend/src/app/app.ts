@@ -50,6 +50,7 @@ export class App implements OnDestroy {
   usuarioActual: any = null;
   private ofertaPendiente: OfertaViaje | null = null;
   sesiones: any[] = [];
+  mostrarTodasSesiones = false;
   pagoPendiente: { reservaId: string; codigoOtpSimulado: string } | null = null;
   codigoOtpPago = '';
   readonly minutosInactividad = 15;
@@ -136,9 +137,98 @@ export class App implements OnDestroy {
   }
 
   get alertasRecientes(): any[] {
-    return this.logs
+    const alertas = this.logs
       .filter(log => log.severidad === 'CRITICA' || log.severidad === 'ALTA')
-      .slice(0, 4);
+      .sort((a, b) => Date.parse(b.fechaEvento) - Date.parse(a.fechaEvento));
+    const limite = Date.now() - 60 * 60 * 1000;
+    const agrupadas = new Map<string, any[]>();
+    for (const alerta of alertas) {
+      if (Date.parse(alerta.fechaEvento) < limite) continue;
+      const grupo = agrupadas.get(alerta.tipoEvento) || [];
+      grupo.push(alerta);
+      agrupadas.set(alerta.tipoEvento, grupo);
+    }
+    return [...agrupadas.entries()].slice(0, 4).map(([tipo, grupo]) => ({
+      ...grupo[0],
+      cantidad: grupo.length,
+      resumen: this.resumenAlerta(tipo, grupo.length, grupo[0].fechaEvento)
+    }));
+  }
+
+  get sesionesVisibles(): any[] {
+    return this.mostrarTodasSesiones ? this.sesiones : this.sesiones.slice(0, 5);
+  }
+
+  etiquetaEvento(tipo: string): string {
+    const etiquetas: Record<string, string> = {
+      REGISTRO_USUARIO: 'Cuenta creada',
+      LOGIN_EXITOSO: 'Inicio de sesión exitoso',
+      INTENTO_FALLIDO: 'Contraseña incorrecta',
+      INTENTO_ACCESO_BLOQUEADO: 'Intento de acceso bloqueado',
+      BLOQUEO_CUENTA: 'Cuenta bloqueada temporalmente',
+      MFA_GENERADO: 'Código de verificación generado',
+      MFA_FALLIDO: 'Código de verificación incorrecto',
+      MFA_EXPIRADO: 'Código de verificación vencido',
+      PAGO_APROBADO_MFA: 'Pago aprobado con verificación',
+      RESERVA_PENDIENTE_PAGO: 'Reserva pendiente de pago',
+      RESERVA_CANCELADA: 'Reserva cancelada',
+      ALERTA_PHISHING: 'Alerta de acceso sospechoso',
+      SIMULACION_RANSOMWARE: 'Simulación de ransomware',
+      RESTAURACION_RESPALDO: 'Reserva restaurada desde respaldo',
+      CLAVE_RESTABLECIDA: 'Contraseña restablecida'
+    };
+    return etiquetas[tipo] || tipo.replaceAll('_', ' ').toLocaleLowerCase('es-EC')
+      .replace(/(^|\s)\S/g, letra => letra.toLocaleUpperCase('es-EC'));
+  }
+
+  etiquetaSeveridad(severidad: string): string {
+    const etiquetas: Record<string, string> = {
+      BAJA: 'Baja',
+      MEDIA: 'Media',
+      ALTA: 'Alta',
+      CRITICA: 'Crítica'
+    };
+    return etiquetas[severidad] || severidad;
+  }
+
+  claseSeveridad(severidad: string): string {
+    return `severity-${String(severidad || '').toLocaleLowerCase('es-EC')}`;
+  }
+
+  dispositivoLegible(userAgent: string): string {
+    const agente = userAgent || '';
+    const navegador = /Edg\//.test(agente) ? 'Edge'
+      : /Firefox\//.test(agente) ? 'Firefox'
+        : /Chrome\//.test(agente) ? 'Chrome'
+          : /Safari\//.test(agente) && !/Chrome\//.test(agente) ? 'Safari' : 'Navegador';
+    const sistema = /Windows/.test(agente) ? 'Windows'
+      : /Android/.test(agente) ? 'Android'
+        : /iPhone|iPad|iOS/.test(agente) ? 'iOS'
+          : /Mac OS/.test(agente) ? 'macOS'
+            : /Linux/.test(agente) ? 'Linux' : '';
+    return sistema ? `${navegador} en ${sistema}` : navegador;
+  }
+
+  etiquetaIp(ip: string): string {
+    return ['::1', '0:0:0:0:0:0:0:1', '127.0.0.1'].includes(ip) ? 'Este equipo' : (ip || 'IP no disponible');
+  }
+
+  fechaRelativa(fecha: string): string {
+    const minutos = Math.max(0, Math.floor((Date.now() - Date.parse(fecha)) / 60000));
+    if (minutos < 1) return 'hace unos segundos';
+    if (minutos < 60) return `hace ${minutos} min`;
+    const horas = Math.floor(minutos / 60);
+    if (horas < 24) return `hace ${horas} h`;
+    return `hace ${Math.floor(horas / 24)} d`;
+  }
+
+  private resumenAlerta(tipo: string, cantidad: number, fecha: string): string {
+    const termino = tipo === 'INTENTO_ACCESO_BLOQUEADO'
+      ? cantidad > 1 ? 'intentos de acceso bloqueados' : 'intento de acceso bloqueado'
+      : this.etiquetaEvento(tipo).toLocaleLowerCase('es-EC');
+    return cantidad > 1
+      ? `${cantidad} ${termino}, el último ${this.fechaRelativa(fecha)}`
+      : `${this.etiquetaEvento(tipo)} · ${this.fechaRelativa(fecha)}`;
   }
 
   @HostListener('document:mousemove')
