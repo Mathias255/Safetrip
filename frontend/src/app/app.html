@@ -82,12 +82,15 @@
       </section>
     </section>
 
-    <nav *ngIf="usuarioActual" class="tabs" aria-label="Navegación principal">
-      <button [class.active]="pestanaActiva === 'inicio'" (click)="pestanaActiva = 'inicio'; cargarReservas(); cargarLogs()"><span>01</span> Resumen</button>
-      <button [class.active]="pestanaActiva === 'buscar'" (click)="pestanaActiva = 'buscar'"><span>02</span> Buscar viajes</button>
-      <button [class.active]="pestanaActiva === 'reservas'" (click)="pestanaActiva = 'reservas'; cargarReservas()"><span>03</span> Mis reservas</button>
-      <button [class.active]="pestanaActiva === 'incidentes'" (click)="pestanaActiva = 'incidentes'; cargarLogs()"><span>04</span> Seguridad</button>
-      <button [class.active]="pestanaActiva === 'cuenta'" (click)="pestanaActiva = 'cuenta'; cargarSesiones(); cargarLogs()"><span>05</span> Mi cuenta</button>
+    <button *ngIf="usuarioActual" type="button" class="mobile-nav-toggle" [attr.aria-expanded]="menuMovilAbierto" aria-controls="portal-tabs" (click)="menuMovilAbierto = !menuMovilAbierto">
+      <span aria-hidden="true">☰</span>{{ menuMovilAbierto ? 'Cerrar menú' : 'Menú' }}
+    </button>
+    <nav *ngIf="usuarioActual" id="portal-tabs" class="tabs" [class.open]="menuMovilAbierto" role="tablist" aria-label="Navegación principal" (keydown)="navegarPestanas($event)">
+      <button id="tab-inicio" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'inicio'" [attr.aria-controls]="'panel-inicio'" [attr.tabindex]="pestanaActiva === 'inicio' ? 0 : -1" [class.active]="pestanaActiva === 'inicio'" (click)="activarPestana('inicio')"><span aria-hidden="true">01</span> Resumen</button>
+      <button id="tab-buscar" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'buscar'" [attr.aria-controls]="'panel-buscar'" [attr.tabindex]="pestanaActiva === 'buscar' ? 0 : -1" [class.active]="pestanaActiva === 'buscar'" (click)="activarPestana('buscar')"><span aria-hidden="true">02</span> Buscar viajes</button>
+      <button id="tab-reservas" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'reservas'" [attr.aria-controls]="'panel-reservas'" [attr.tabindex]="pestanaActiva === 'reservas' ? 0 : -1" [class.active]="pestanaActiva === 'reservas'" (click)="activarPestana('reservas')"><span aria-hidden="true">03</span> Mis reservas</button>
+      <button id="tab-incidentes" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'incidentes'" [attr.aria-controls]="'panel-incidentes'" [attr.tabindex]="pestanaActiva === 'incidentes' ? 0 : -1" [class.active]="pestanaActiva === 'incidentes'" (click)="activarPestana('incidentes')"><span aria-hidden="true">04</span> Seguridad</button>
+      <button id="tab-cuenta" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'cuenta'" [attr.aria-controls]="'panel-cuenta'" [attr.tabindex]="pestanaActiva === 'cuenta' ? 0 : -1" [class.active]="pestanaActiva === 'cuenta'" (click)="activarPestana('cuenta')"><span aria-hidden="true">05</span> Mi cuenta</button>
     </nav>
 
     <div *ngIf="error && !authOpen" class="alert failure" role="alert">
@@ -209,13 +212,13 @@
         <h2>{{ confirmacionPendiente.titulo }}</h2>
         <p class="muted">{{ confirmacionPendiente.mensaje }}</p>
         <div class="button-row">
-          <button type="button" class="outline-button" (click)="confirmacionPendiente = null">Volver</button>
+          <button type="button" class="outline-button" (click)="cerrarConfirmacion()">Volver</button>
           <button type="button" class="danger-button" (click)="confirmarAccionDestructiva()">{{ confirmacionPendiente.confirmar }}</button>
         </div>
       </section>
     </div>
 
-    <section *ngIf="usuarioActual && pestanaActiva === 'inicio'" class="dashboard">
+    <section *ngIf="usuarioActual && pestanaActiva === 'inicio'" id="panel-inicio" class="dashboard" role="tabpanel" aria-labelledby="tab-inicio" tabindex="0">
       <div class="dashboard-heading"><div><p class="eyebrow">BUEN VIAJE, {{ usuarioActual.nombre | uppercase }}</p><h1>Tu viaje empieza aquí.</h1></div>
         <button class="primary-button" (click)="pestanaActiva = 'buscar'">Explorar viajes <span>→</span></button>
       </div>
@@ -239,7 +242,7 @@
       </div>
     </section>
 
-    <section *ngIf="usuarioActual && pestanaActiva === 'buscar'" class="panel">
+    <section *ngIf="usuarioActual && pestanaActiva === 'buscar'" id="panel-buscar" class="panel" role="tabpanel" aria-labelledby="tab-buscar" tabindex="0">
       <div class="section-heading"><div><p class="eyebrow">CATÁLOGO DE PRUEBA</p><h2>Encuentra tu próximo viaje</h2></div><span class="safe-chip">Ofertas ficticias</span></div>
       <form class="search-filters">
         <label>Destino<input type="search" [(ngModel)]="filtroDestino" name="filtroDestino" placeholder="Cusco, Lima..." /></label>
@@ -262,7 +265,7 @@
       </div>
     </section>
 
-    <section *ngIf="usuarioActual && pestanaActiva === 'reservas'" class="panel">
+    <section *ngIf="usuarioActual && pestanaActiva === 'reservas'" id="panel-reservas" class="panel" role="tabpanel" aria-labelledby="tab-reservas" tabindex="0">
       <div class="section-heading"><div><p class="eyebrow">ITINERARIOS Y PAGOS</p><h2>Mis reservas</h2></div><span class="safe-chip">✓ Aprobación MFA</span></div>
       <ng-container *ngIf="nuevaReserva.ofertaId; else elegirOferta">
         <form (ngSubmit)="agregarReserva()" class="booking-form booking-details-form">
@@ -320,7 +323,7 @@
       <ng-template #noBookings><div *ngIf="!cargando.reservas && reservas.length === 0" class="empty-state">Aún no tienes reservas, explora viajes.</div></ng-template>
     </section>
 
-    <section *ngIf="usuarioActual && pestanaActiva === 'cuenta'" class="panel">
+    <section *ngIf="usuarioActual && pestanaActiva === 'cuenta'" id="panel-cuenta" class="panel" role="tabpanel" aria-labelledby="tab-cuenta" tabindex="0">
       <div class="section-heading"><div><p class="eyebrow">DISPOSITIVOS Y ACCESOS</p><h2>Actividad de la cuenta</h2></div><button class="outline-button" (click)="cargarSesiones()" [disabled]="cargando.sesiones"><span *ngIf="cargando.sesiones" class="spinner" aria-hidden="true"></span>{{ cargando.sesiones ? 'Actualizando…' : 'Actualizar' }}</button></div>
       <p class="muted">La ubicación es aproximada: esta demo solo muestra la IP y no consulta un servicio de geolocalización.</p>
       <button class="danger-button close-sessions-button" (click)="cerrarOtrasSesiones()" [disabled]="cargando.cerrarSesiones"><span *ngIf="cargando.cerrarSesiones" class="spinner" aria-hidden="true"></span>{{ cargando.cerrarSesiones ? 'Cerrando…' : 'Cerrar las demás sesiones' }}</button>
@@ -339,7 +342,7 @@
       </div>
     </section>
 
-    <section *ngIf="usuarioActual && pestanaActiva === 'incidentes'" class="panel">
+    <section *ngIf="usuarioActual && pestanaActiva === 'incidentes'" id="panel-incidentes" class="panel" role="tabpanel" aria-labelledby="tab-incidentes" tabindex="0">
       <div class="section-heading"><div><p class="eyebrow">PREVENCIÓN Y RESPUESTA</p><h2>Centro de seguridad</h2></div><span class="safe-chip">● Monitoreo activo</span></div>
       <div class="incident-grid">
         <article class="incident-card"><span class="incident-icon warning">!</span><h3>Simulación de phishing</h3>

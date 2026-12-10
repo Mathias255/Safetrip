@@ -5,6 +5,7 @@ import { ApiService } from './services/api.service';
 import { finalize } from 'rxjs';
 
 type TipoServicio = 'VUELO' | 'HOTEL';
+type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes';
 type ClaveCarga = 'ofertas' | 'registro' | 'login' | 'mfa' | 'reservas' | 'crearReserva' | 'pago' | 'cancelarReserva' | 'recuperacion' | 'restablecer' | 'logs' | 'sesiones' | 'cerrarSesiones';
 
 interface OfertaViaje {
@@ -26,8 +27,9 @@ interface OfertaViaje {
   styleUrl: './app.css'
 })
 export class App implements OnDestroy {
-  pestanaActiva: 'auth' | 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes' = 'auth';
+  pestanaActiva: 'auth' | PestanaPortal = 'auth';
   authOpen = false;
+  menuMovilAbierto = false;
   mostrarResultadosPublicos = false;
   busquedaPublica = {
     origen: 'Quito (UIO)',
@@ -67,6 +69,7 @@ export class App implements OnDestroy {
   private temporizadorAvisoInactividad?: ReturnType<typeof setTimeout>;
   private temporizadorOtp?: ReturnType<typeof setInterval>;
   private ultimoPing = 0;
+  private focoAntesDialogo: HTMLElement | null = null;
 
   private mensajeActual = '';
   error = '';
@@ -341,23 +344,50 @@ export class App implements OnDestroy {
   @HostListener('document:keydown.escape')
   cerrarModalAcceso(): void {
     if (this.confirmacionPendiente) {
-      this.confirmacionPendiente = null;
+      this.cerrarConfirmacion();
       return;
     }
-    if (!this.usuarioActual) this.authOpen = false;
+    if (this.menuMovilAbierto) {
+      this.menuMovilAbierto = false;
+      return;
+    }
+    if (!this.usuarioActual) this.cerrarAcceso();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  atraparFocoDialogo(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    const dialogo = document.querySelector<HTMLElement>('.confirm-dialog, .auth-dialog');
+    if (!dialogo) return;
+    const elementos = Array.from(dialogo.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    )).filter(elemento => elemento.offsetParent !== null);
+    if (!elementos.length) return;
+    const primero = elementos[0];
+    const ultimo = elementos[elementos.length - 1];
+    if (event.shiftKey && document.activeElement === primero) {
+      event.preventDefault();
+      ultimo.focus();
+    } else if (!event.shiftKey && document.activeElement === ultimo) {
+      event.preventDefault();
+      primero.focus();
+    }
   }
 
   abrirAcceso(): void {
     this.limpiarAlertas();
+    this.focoAntesDialogo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!this.requiereMfa) {
       this.modoRegistro = false;
       this.modoRecuperacion = 'ninguno';
     }
     this.authOpen = true;
+    this.enfocarDialogo('.auth-dialog');
   }
 
   cerrarAcceso(): void {
     this.authOpen = false;
+    this.restaurarFoco();
   }
 
   irAInicio(): void {
@@ -441,13 +471,61 @@ export class App implements OnDestroy {
   }
 
   pedirConfirmacion(titulo: string, mensaje: string, confirmar: string, ejecutar: () => void): void {
+    this.focoAntesDialogo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.confirmacionPendiente = { titulo, mensaje, confirmar, ejecutar };
+    this.enfocarDialogo('.confirm-dialog');
+  }
+
+  cerrarConfirmacion(): void {
+    this.confirmacionPendiente = null;
+    this.restaurarFoco();
   }
 
   confirmarAccionDestructiva(): void {
     const ejecutar = this.confirmacionPendiente?.ejecutar;
     this.confirmacionPendiente = null;
+    this.restaurarFoco();
     ejecutar?.();
+  }
+
+  activarPestana(pestana: PestanaPortal): void {
+    this.pestanaActiva = pestana;
+    this.menuMovilAbierto = false;
+    if (pestana === 'inicio') {
+      this.cargarReservas();
+      this.cargarLogs();
+    } else if (pestana === 'reservas') {
+      this.cargarReservas();
+    } else if (pestana === 'incidentes') {
+      this.cargarLogs();
+    } else if (pestana === 'cuenta') {
+      this.cargarSesiones();
+      this.cargarLogs();
+    }
+  }
+
+  navegarPestanas(event: KeyboardEvent): void {
+    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta'];
+    const indice = pestanas.indexOf(this.pestanaActiva as PestanaPortal);
+    const siguiente = event.key === 'ArrowRight' ? (indice + 1) % pestanas.length
+      : event.key === 'ArrowLeft' ? (indice - 1 + pestanas.length) % pestanas.length
+        : event.key === 'Home' ? 0
+          : event.key === 'End' ? pestanas.length - 1 : -1;
+    if (siguiente < 0) return;
+    event.preventDefault();
+    const pestana = pestanas[siguiente];
+    this.activarPestana(pestana);
+    setTimeout(() => document.getElementById(`tab-${pestana}`)?.focus(), 0);
+  }
+
+  private enfocarDialogo(selector: string): void {
+    setTimeout(() => document.querySelector<HTMLElement>(`${selector} button, ${selector} input, ${selector} select`)?.focus(), 0);
+  }
+
+  private restaurarFoco(): void {
+    const elemento = this.focoAntesDialogo;
+    this.focoAntesDialogo = null;
+    setTimeout(() => elemento?.focus(), 0);
   }
 
   limpiarAlertas(): void {
