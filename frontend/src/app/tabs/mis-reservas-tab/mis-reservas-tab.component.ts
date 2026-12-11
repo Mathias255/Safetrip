@@ -57,11 +57,10 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
             <app-form-field label="Tipo" forId="res-tipo">
               <select
                 id="res-tipo"
-                class="st-select st-select-locked"
+                class="st-select"
                 [ngModel]="nuevaReserva.tipoServicio"
                 name="tipoServicio"
                 aria-label="Tipo de servicio"
-                tabindex="-1"
               >
                 <option value="VUELO">VUELO</option>
                 <option value="HOTEL">HOTEL</option>
@@ -282,11 +281,6 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
       padding-bottom: 22px;
       margin-bottom: 8px;
       border-bottom: 1px solid var(--color-border-subtle);
-    }
-    .st-select-locked {
-      pointer-events: none;
-      background: var(--color-surface-subtle);
-      color: var(--color-text-secondary);
     }
     .passenger-field {
       grid-column: span 2;

@@ -1,5 +1,5 @@
 export type TipoServicio = 'VUELO' | 'HOTEL';
-export type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes';
+export type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes' | 'admin';
 export type ClaveCarga =
   | 'ofertas'
   | 'registro'

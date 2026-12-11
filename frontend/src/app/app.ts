@@ -39,6 +39,9 @@ import { FormFieldComponent } from './shared/components/form-field/form-field.co
 import { ModalComponent } from './shared/components/modal/modal.component';
 import { OfferCardComponent } from './shared/components/offer-card/offer-card.component';
 import { ToastComponent } from './shared/components/toast/toast.component';
+import { AdminPerfilTabComponent } from './tabs/admin-perfil-tab/admin-perfil-tab.component';
+import { AdminReservasTabComponent } from './tabs/admin-reservas-tab/admin-reservas-tab.component';
+import { AdminViajesTabComponent } from './tabs/admin-viajes-tab/admin-viajes-tab.component';
 import { BuscarViajesTabComponent } from './tabs/buscar-viajes-tab/buscar-viajes-tab.component';
 import { MiCuentaTabComponent } from './tabs/mi-cuenta-tab/mi-cuenta-tab.component';
 import { MisReservasTabComponent } from './tabs/mis-reservas-tab/mis-reservas-tab.component';
@@ -58,6 +61,9 @@ import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.compon
     ModalComponent,
     OfferCardComponent,
     ToastComponent,
+    AdminViajesTabComponent,
+    AdminReservasTabComponent,
+    AdminPerfilTabComponent,
     ResumenTabComponent,
     BuscarViajesTabComponent,
     MisReservasTabComponent,
@@ -105,6 +111,12 @@ export class App implements OnDestroy {
   codigoOtpIngresado = '';
   usuarioActual: UsuarioAutenticado | null = null;
   private ofertaPendiente: OfertaViaje | null = null;
+
+  adminTabActiva: 'viajes' | 'reservas' | 'perfil' = 'viajes';
+  ofertasAdmin: OfertaViaje[] = [];
+  cargandoOfertasAdmin = false;
+  reservasAdmin: any[] = [];
+  cargandoReservasAdmin = false;
 
   sesiones: SesionSeguraDto[] = [];
   mostrarTodasSesiones = false;
@@ -512,11 +524,15 @@ export class App implements OnDestroy {
     } else if (pestana === 'cuenta') {
       this.cargarSesiones();
       this.cargarLogs();
+    } else if (pestana === 'admin') {
+      this.adminTabActiva = 'viajes';
+      this.cargarOfertasAdmin();
+      this.cargarTodasReservas();
     }
   }
 
   navegarPestanas(event: KeyboardEvent): void {
-    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta'];
+    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta', 'admin'];
     const indice = pestanas.indexOf(this.pestanaActiva as PestanaPortal);
     const siguiente = event.key === 'ArrowRight'
       ? (indice + 1) % pestanas.length
@@ -974,6 +990,46 @@ export class App implements OnDestroy {
         },
         error: err => {
           this.error = this.mensajeError(err, 'No se pudo cargar la actividad de la cuenta.');
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  cargarOfertasAdmin(): void {
+    this.cargandoOfertasAdmin = true;
+    this.api
+      .listarOfertas()
+      .pipe(finalize(() => {
+        this.cargandoOfertasAdmin = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.ofertasAdmin = data;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudieron cargar los viajes para administración.');
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  cargarTodasReservas(): void {
+    this.cargandoReservasAdmin = true;
+    this.api
+      .listarTodasReservas()
+      .pipe(finalize(() => {
+        this.cargandoReservasAdmin = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.reservasAdmin = data;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudieron cargar las reservas para administración.');
           this.cdr.markForCheck();
         }
       });

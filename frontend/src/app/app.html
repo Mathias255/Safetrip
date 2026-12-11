@@ -165,6 +165,7 @@
       <button id="tab-reservas" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'reservas'" [attr.aria-controls]="'panel-reservas'" [attr.tabindex]="pestanaActiva === 'reservas' ? 0 : -1" [class.active]="pestanaActiva === 'reservas'" (click)="activarPestana('reservas')"><span aria-hidden="true">03</span> Mis reservas</button>
       <button id="tab-incidentes" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'incidentes'" [attr.aria-controls]="'panel-incidentes'" [attr.tabindex]="pestanaActiva === 'incidentes' ? 0 : -1" [class.active]="pestanaActiva === 'incidentes'" (click)="activarPestana('incidentes')"><span aria-hidden="true">04</span> Seguridad</button>
       <button id="tab-cuenta" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'cuenta'" [attr.aria-controls]="'panel-cuenta'" [attr.tabindex]="pestanaActiva === 'cuenta' ? 0 : -1" [class.active]="pestanaActiva === 'cuenta'" (click)="activarPestana('cuenta')"><span aria-hidden="true">05</span> Mi cuenta</button>
+      <button id="tab-admin" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'admin'" [attr.aria-controls]="'panel-admin'" [attr.tabindex]="pestanaActiva === 'admin' ? 0 : -1" [class.active]="pestanaActiva === 'admin'" (click)="activarPestana('admin')"><span aria-hidden="true">06</span> Administración</button>
     </nav>
 
     <app-toast
@@ -602,6 +603,67 @@
       (cerrarOtras)="cerrarOtrasSesiones()"
       (toggleMostrarTodas)="mostrarTodasSesiones = !mostrarTodasSesiones"
     ></app-mi-cuenta-tab>
+
+    <section
+      *ngIf="usuarioActual && pestanaActiva === 'admin'"
+      id="panel-admin"
+      class="admin-section"
+      role="tabpanel"
+      aria-labelledby="tab-admin"
+      tabindex="0"
+    >
+      <app-card variant="panel">
+        <div class="admin-subtabs">
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="adminTabActiva === 'viajes'"
+            [class.active]="adminTabActiva === 'viajes'"
+            (click)="adminTabActiva = 'viajes'"
+          >
+            Viajes
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="adminTabActiva === 'reservas'"
+            [class.active]="adminTabActiva === 'reservas'"
+            (click)="adminTabActiva = 'reservas'"
+          >
+            Reservas de usuarios
+          </button>
+          <button
+            type="button"
+            role="tab"
+            [attr.aria-selected]="adminTabActiva === 'perfil'"
+            [class.active]="adminTabActiva === 'perfil'"
+            (click)="adminTabActiva = 'perfil'"
+          >
+            Mi perfil
+          </button>
+        </div>
+
+        <app-admin-viajes-tab
+          *ngIf="adminTabActiva === 'viajes'"
+          [ofertas]="ofertasAdmin"
+          [cargandoViajes]="cargandoOfertasAdmin"
+          (navegar)="activarPestana($event)"
+        ></app-admin-viajes-tab>
+
+        <app-admin-reservas-tab
+          *ngIf="adminTabActiva === 'reservas'"
+          [reservas]="reservasAdmin"
+          [cargandoReservas]="cargandoReservasAdmin"
+          (navegar)="activarPestana($event)"
+        ></app-admin-reservas-tab>
+
+        <app-admin-perfil-tab
+          *ngIf="adminTabActiva === 'perfil'"
+          [usuarioActual]="usuarioActual"
+          (navegar)="activarPestana($event)"
+        ></app-admin-perfil-tab>
+      </app-card>
+    </section>
   </main>
 
   <footer>SafeTrip · Proyecto demostrativo · Ofertas, pasajeros, OTP, pagos y respaldos de prueba.</footer>
