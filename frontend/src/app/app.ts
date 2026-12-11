@@ -1,28 +1,69 @@
-import { afterNextRender, Component, HostListener, OnDestroy } from '@angular/core';
+import { afterNextRender, ChangeDetectorRef, Component, HostListener, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ApiService } from './services/api.service';
 import { finalize } from 'rxjs';
-
-type TipoServicio = 'VUELO' | 'HOTEL';
-type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes';
-type ClaveCarga = 'ofertas' | 'registro' | 'login' | 'mfa' | 'reservas' | 'crearReserva' | 'pago' | 'cancelarReserva' | 'recuperacion' | 'restablecer' | 'logs' | 'sesiones' | 'cerrarSesiones';
-
-interface OfertaViaje {
-  id: string;
-  tipoServicio: TipoServicio;
-  destino: string;
-  proveedor: string;
-  salida: string;
-  regreso: string;
-  precio: number;
-  descripcion: string;
-}
+import { ApiService } from './services/api.service';
+import {
+  AlertaAgrupada,
+  BusquedaPublica,
+  ClaveCarga,
+  ConfirmacionPendiente,
+  FiltroTipoServicio,
+  LogSeguridadDto,
+  NuevaReservaForm,
+  OfertaViaje,
+  OrdenOfertas,
+  PagoPendiente,
+  PestanaPortal,
+  RequisitoPassword,
+  ReservaDto,
+  ResultadoIntegridad,
+  SesionSeguraDto,
+  UsuarioAutenticado
+} from './models/safetrip.models';
+import {
+  claseSeveridad as mapClaseSeveridad,
+  dispositivoLegible as parseDispositivo,
+  etiquetaEvento as mapEtiquetaEvento,
+  etiquetaIp as mapEtiquetaIp,
+  etiquetaSeveridad as mapEtiquetaSeveridad,
+  evaluarRequisitosPassword,
+  formatearFechaEc,
+  nivelFortalezaPassword,
+  resumenAlerta as buildResumenAlerta
+} from './utils/formatters';
+import { BadgeComponent } from './shared/components/badge/badge.component';
+import { ButtonComponent } from './shared/components/button/button.component';
+import { EmptyStateComponent } from './shared/components/empty-state/empty-state.component';
+import { FormFieldComponent } from './shared/components/form-field/form-field.component';
+import { ModalComponent } from './shared/components/modal/modal.component';
+import { OfferCardComponent } from './shared/components/offer-card/offer-card.component';
+import { ToastComponent } from './shared/components/toast/toast.component';
+import { BuscarViajesTabComponent } from './tabs/buscar-viajes-tab/buscar-viajes-tab.component';
+import { MiCuentaTabComponent } from './tabs/mi-cuenta-tab/mi-cuenta-tab.component';
+import { MisReservasTabComponent } from './tabs/mis-reservas-tab/mis-reservas-tab.component';
+import { ResumenTabComponent } from './tabs/resumen-tab/resumen-tab.component';
+import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    BadgeComponent,
+    ButtonComponent,
+    EmptyStateComponent,
+    FormFieldComponent,
+    ModalComponent,
+    OfferCardComponent,
+    ToastComponent,
+    ResumenTabComponent,
+    BuscarViajesTabComponent,
+    MisReservasTabComponent,
+    SeguridadTabComponent,
+    MiCuentaTabComponent
+  ],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
@@ -30,14 +71,17 @@ export class App implements OnDestroy {
   pestanaActiva: 'auth' | PestanaPortal = 'auth';
   authOpen = false;
   menuMovilAbierto = false;
+  temaOscuro = false;
   mostrarResultadosPublicos = false;
-  busquedaPublica = {
+
+  busquedaPublica: BusquedaPublica = {
     origen: 'Quito (UIO)',
     destino: '',
     salida: '',
     regreso: '',
     pasajeros: 1
   };
+
   modoRegistro = false;
   mostrarPassword = false;
   mostrarPasswordNueva = false;
@@ -45,8 +89,9 @@ export class App implements OnDestroy {
   codigoOtpError = '';
   otpSecondsRestantes = 300;
   avisoInactividad = false;
-  confirmacionPendiente: { titulo: string; mensaje: string; confirmar: string; ejecutar: () => void } | null = null;
+  confirmacionPendiente: ConfirmacionPendiente | null = null;
   modoRecuperacion: 'ninguno' | 'solicitar' | 'restablecer' = 'ninguno';
+
   nombre = '';
   email = '';
   password = '';
@@ -58,63 +103,90 @@ export class App implements OnDestroy {
   usuarioPendienteId = '';
   codigoOtpSimulado = '';
   codigoOtpIngresado = '';
-  usuarioActual: any = null;
+  usuarioActual: UsuarioAutenticado | null = null;
   private ofertaPendiente: OfertaViaje | null = null;
-  sesiones: any[] = [];
+
+  sesiones: SesionSeguraDto[] = [];
   mostrarTodasSesiones = false;
-  pagoPendiente: { reservaId: string; codigoOtpSimulado: string } | null = null;
+  pagoPendiente: PagoPendiente | null = null;
   codigoOtpPago = '';
+
   readonly minutosInactividad = 15;
   private temporizadorInactividad?: ReturnType<typeof setTimeout>;
   private temporizadorAvisoInactividad?: ReturnType<typeof setTimeout>;
   private temporizadorOtp?: ReturnType<typeof setInterval>;
   private ultimoPing = 0;
-  private focoAntesDialogo: HTMLElement | null = null;
 
   private mensajeActual = '';
   error = '';
   cargando: Record<ClaveCarga, boolean> = {
-    ofertas: false, registro: false, login: false, mfa: false, reservas: false, crearReserva: false,
-    pago: false, cancelarReserva: false, recuperacion: false, restablecer: false, logs: false,
-    sesiones: false, cerrarSesiones: false
+    ofertas: false,
+    registro: false,
+    login: false,
+    mfa: false,
+    reservas: false,
+    crearReserva: false,
+    pago: false,
+    cancelarReserva: false,
+    recuperacion: false,
+    restablecer: false,
+    logs: false,
+    sesiones: false,
+    cerrarSesiones: false
   };
   private temporizadorMensaje?: ReturnType<typeof setTimeout>;
-  reservas: any[] = [];
+
+  reservas: ReservaDto[] = [];
   detalleReservaId = '';
-  nuevaReserva = {
+  nuevaReserva: NuevaReservaForm = {
     ofertaId: '',
     destino: '',
-    monto: null as number | null,
-    tipoServicio: 'VUELO' as TipoServicio,
+    monto: null,
+    tipoServicio: 'VUELO',
     proveedor: '',
     fechaSalida: '',
     fechaRegreso: '',
     pasajerosTexto: 'Pasajero de prueba 1'
   };
-  resultadoIntegridad: Record<string, any> = {};
-  logs: any[] = [];
+  resultadoIntegridad: Record<string, ResultadoIntegridad> = {};
+
+  logs: LogSeguridadDto[] = [];
   filtroTipoLog = '';
   filtroFechaDesde = '';
   filtroFechaHasta = '';
   busquedaLog = '';
   paginaLog = 1;
   readonly eventosPorPagina = 10;
+
   filtroDestino = '';
-  filtroTipoServicio: 'TODOS' | TipoServicio = 'TODOS';
+  filtroTipoServicio: FiltroTipoServicio = 'TODOS';
   filtroFechaViaje = '';
   filtroFechaRegreso = '';
   filtroPrecioMaximo = 2000;
-  ordenOfertas: 'precio' | 'fecha' = 'fecha';
+  ordenOfertas: OrdenOfertas = 'fecha';
 
   ofertasDemo: OfertaViaje[] = [];
 
-  constructor(private api: ApiService) {
+  constructor(private api: ApiService, private cdr: ChangeDetectorRef) {
     afterNextRender(() => {
+      this.restaurarTema();
       this.cargando.ofertas = true;
-      this.api.listarOfertas().pipe(finalize(() => this.cargando.ofertas = false)).subscribe({
-        next: ofertas => this.ofertasDemo = ofertas,
-        error: err => this.error = this.mensajeError(err, 'No se pudieron cargar las ofertas.')
-      });
+      this.api
+        .listarOfertas()
+        .pipe(finalize(() => {
+          this.cargando.ofertas = false;
+          this.cdr.markForCheck();
+        }))
+        .subscribe({
+          next: ofertas => {
+            this.ofertasDemo = ofertas;
+            this.cdr.markForCheck();
+          },
+          error: err => {
+            this.error = this.mensajeError(err, 'No se pudieron cargar las ofertas.');
+            this.cdr.markForCheck();
+          }
+        });
     });
   }
 
@@ -126,7 +198,10 @@ export class App implements OnDestroy {
     this.mensajeActual = valor;
     if (this.temporizadorMensaje) clearTimeout(this.temporizadorMensaje);
     this.temporizadorMensaje = valor
-      ? setTimeout(() => this.mensajeActual = '', 4500)
+      ? setTimeout(() => {
+          this.mensajeActual = '';
+          this.cdr.markForCheck();
+        }, 4500)
       : undefined;
   }
 
@@ -136,17 +211,49 @@ export class App implements OnDestroy {
     if (this.temporizadorMensaje) clearTimeout(this.temporizadorMensaje);
   }
 
+  alternarTema(): void {
+    this.temaOscuro = !this.temaOscuro;
+    this.aplicarTema(this.temaOscuro);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem('safetrip_theme', this.temaOscuro ? 'dark' : 'light');
+      } catch {
+        // Ignore storage errors in restricted modes
+      }
+    }
+  }
+
+  private restaurarTema(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const guardado = localStorage.getItem('safetrip_theme');
+      if (guardado === 'dark') {
+        this.temaOscuro = true;
+        this.aplicarTema(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private aplicarTema(oscuro: boolean): void {
+    if (typeof document === 'undefined') return;
+    if (oscuro) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+  }
+
   get ofertasFiltradas(): OfertaViaje[] {
-    return this.ofertasDemo.filter(oferta =>
-      this.coincideFiltrosCatalogo(oferta) && oferta.precio <= Number(this.filtroPrecioMaximo)
-    ).sort((a, b) => this.ordenOfertas === 'precio'
-      ? a.precio - b.precio
-      : a.salida.localeCompare(b.salida));
+    return this.ofertasDemo
+      .filter(oferta => this.coincideFiltrosCatalogo(oferta) && oferta.precio <= Number(this.filtroPrecioMaximo))
+      .sort((a, b) => (this.ordenOfertas === 'precio' ? a.precio - b.precio : a.salida.localeCompare(b.salida)));
   }
 
   get ofertasQueExcedenPrecio(): boolean {
-    return this.ofertasDemo.some(oferta =>
-      this.coincideFiltrosCatalogo(oferta) && oferta.precio > Number(this.filtroPrecioMaximo)
+    return this.ofertasDemo.some(
+      oferta => this.coincideFiltrosCatalogo(oferta) && oferta.precio > Number(this.filtroPrecioMaximo)
     );
   }
 
@@ -162,22 +269,30 @@ export class App implements OnDestroy {
     return this.ofertasFiltradas.slice(0, 3);
   }
 
-  get logsFiltrados(): any[] {
+  get logsFiltrados(): LogSeguridadDto[] {
     const consulta = this.busquedaLog.trim().toLocaleLowerCase('es-EC');
-    return this.logs.filter(log => {
-      const fecha = String(log.fechaEvento || '').slice(0, 10);
-      const texto = [
-        this.etiquetaEvento(log.tipoEvento), log.tipoEvento, log.detalle,
-        log.dispositivo, log.ipOrigen, this.etiquetaSeveridad(log.severidad)
-      ].join(' ').toLocaleLowerCase('es-EC');
-      return (!this.filtroTipoLog || log.tipoEvento === this.filtroTipoLog)
-        && (!this.filtroFechaDesde || fecha >= this.filtroFechaDesde)
-        && (!this.filtroFechaHasta || fecha <= this.filtroFechaHasta)
-        && (!consulta || texto.includes(consulta));
-    }).sort((a, b) => Date.parse(b.fechaEvento) - Date.parse(a.fechaEvento));
+    return this.logs
+      .filter(log => {
+        const fecha = String(log.fechaEvento || '').slice(0, 10);
+        const texto = [
+          this.etiquetaEvento(log.tipoEvento),
+          log.tipoEvento,
+          log.detalle,
+          log.dispositivo,
+          log.ipOrigen,
+          this.etiquetaSeveridad(log.severidad)
+        ]
+          .join(' ')
+          .toLocaleLowerCase('es-EC');
+        return (!this.filtroTipoLog || log.tipoEvento === this.filtroTipoLog)
+          && (!this.filtroFechaDesde || fecha >= this.filtroFechaDesde)
+          && (!this.filtroFechaHasta || fecha <= this.filtroFechaHasta)
+          && (!consulta || texto.includes(consulta));
+      })
+      .sort((a, b) => Date.parse(b.fechaEvento) - Date.parse(a.fechaEvento));
   }
 
-  get logsPaginados(): any[] {
+  get logsPaginados(): LogSeguridadDto[] {
     const inicio = (this.paginaLog - 1) * this.eventosPorPagina;
     return this.logsFiltrados.slice(inicio, inicio + this.eventosPorPagina);
   }
@@ -198,7 +313,7 @@ export class App implements OnDestroy {
     return [...new Set(this.logs.map(log => log.tipoEvento).filter(Boolean))].sort();
   }
 
-  get reservasProximas(): any[] {
+  get reservasProximas(): ReservaDto[] {
     return this.reservas
       .filter(reserva => reserva.estado !== 'CANCELADA')
       .sort((a, b) => String(a.fechaSalida || '').localeCompare(String(b.fechaSalida || '')))
@@ -209,12 +324,12 @@ export class App implements OnDestroy {
     return this.reservas.filter(reserva => reserva.estado === 'PENDIENTE_PAGO').length;
   }
 
-  get alertasRecientes(): any[] {
+  get alertasRecientes(): AlertaAgrupada[] {
     const alertas = this.logs
       .filter(log => log.severidad === 'CRITICA' || log.severidad === 'ALTA')
       .sort((a, b) => Date.parse(b.fechaEvento) - Date.parse(a.fechaEvento));
     const limite = Date.now() - 60 * 60 * 1000;
-    const agrupadas = new Map<string, any[]>();
+    const agrupadas = new Map<string, LogSeguridadDto[]>();
     for (const alerta of alertas) {
       if (Date.parse(alerta.fechaEvento) < limite) continue;
       const grupo = agrupadas.get(alerta.tipoEvento) || [];
@@ -224,94 +339,22 @@ export class App implements OnDestroy {
     return [...agrupadas.entries()].slice(0, 4).map(([tipo, grupo]) => ({
       ...grupo[0],
       cantidad: grupo.length,
-      resumen: this.resumenAlerta(tipo, grupo.length, grupo[0].fechaEvento)
+      resumen: buildResumenAlerta(tipo, grupo.length, grupo[0].fechaEvento)
     }));
   }
 
-  get sesionesVisibles(): any[] {
+  get sesionesVisibles(): SesionSeguraDto[] {
     return this.mostrarTodasSesiones ? this.sesiones : this.sesiones.slice(0, 5);
   }
 
-  etiquetaEvento(tipo: string): string {
-    const etiquetas: Record<string, string> = {
-      REGISTRO_USUARIO: 'Cuenta creada',
-      LOGIN_EXITOSO: 'Inicio de sesión exitoso',
-      INTENTO_FALLIDO: 'Contraseña incorrecta',
-      INTENTO_ACCESO_BLOQUEADO: 'Intento de acceso bloqueado',
-      BLOQUEO_CUENTA: 'Cuenta bloqueada temporalmente',
-      MFA_GENERADO: 'Código de verificación generado',
-      MFA_FALLIDO: 'Código de verificación incorrecto',
-      MFA_EXPIRADO: 'Código de verificación vencido',
-      PAGO_APROBADO_MFA: 'Pago aprobado con verificación',
-      RESERVA_PENDIENTE_PAGO: 'Reserva pendiente de pago',
-      RESERVA_CANCELADA: 'Reserva cancelada',
-      ALERTA_PHISHING: 'Alerta de acceso sospechoso',
-      SIMULACION_RANSOMWARE: 'Simulación de ransomware',
-      RESTAURACION_RESPALDO: 'Reserva restaurada desde respaldo',
-      CLAVE_RESTABLECIDA: 'Contraseña restablecida'
-    };
-    return etiquetas[tipo] || tipo.replaceAll('_', ' ').toLocaleLowerCase('es-EC')
-      .replace(/(^|\s)\S/g, letra => letra.toLocaleUpperCase('es-EC'));
-  }
-
-  etiquetaSeveridad(severidad: string): string {
-    const etiquetas: Record<string, string> = {
-      BAJA: 'Baja',
-      MEDIA: 'Media',
-      ALTA: 'Alta',
-      CRITICA: 'Crítica'
-    };
-    return etiquetas[severidad] || severidad;
-  }
-
-  claseSeveridad(severidad: string): string {
-    return `severity-${String(severidad || '').toLocaleLowerCase('es-EC')}`;
-  }
-
-  dispositivoLegible(userAgent: string): string {
-    const agente = userAgent || '';
-    const navegador = /Edg\//.test(agente) ? 'Edge'
-      : /Firefox\//.test(agente) ? 'Firefox'
-        : /Chrome\//.test(agente) ? 'Chrome'
-          : /Safari\//.test(agente) && !/Chrome\//.test(agente) ? 'Safari' : 'Navegador';
-    const sistema = /Windows/.test(agente) ? 'Windows'
-      : /Android/.test(agente) ? 'Android'
-        : /iPhone|iPad|iOS/.test(agente) ? 'iOS'
-          : /Mac OS/.test(agente) ? 'macOS'
-            : /Linux/.test(agente) ? 'Linux' : '';
-    return sistema ? `${navegador} en ${sistema}` : navegador;
-  }
-
-  etiquetaIp(ip: string): string {
-    return ['::1', '0:0:0:0:0:0:0:1', '127.0.0.1'].includes(ip) ? 'Este equipo' : (ip || 'IP no disponible');
-  }
-
-  fechaRelativa(fecha: string): string {
-    const minutos = Math.max(0, Math.floor((Date.now() - Date.parse(fecha)) / 60000));
-    if (minutos < 1) return 'hace unos segundos';
-    if (minutos < 60) return `hace ${minutos} min`;
-    const horas = Math.floor(minutos / 60);
-    if (horas < 24) return `hace ${horas} h`;
-    return `hace ${Math.floor(horas / 24)} d`;
-  }
+  etiquetaEvento = mapEtiquetaEvento;
+  etiquetaSeveridad = mapEtiquetaSeveridad;
+  claseSeveridad = mapClaseSeveridad;
+  dispositivoLegible = parseDispositivo;
+  etiquetaIp = mapEtiquetaIp;
 
   fechaExacta(fecha: string): string {
-    const instante = new Date(fecha);
-    if (Number.isNaN(instante.getTime())) return 'Fecha no disponible';
-    return new Intl.DateTimeFormat('es-EC', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone: 'America/Guayaquil'
-    }).format(instante);
-  }
-
-  private resumenAlerta(tipo: string, cantidad: number, fecha: string): string {
-    const termino = tipo === 'INTENTO_ACCESO_BLOQUEADO'
-      ? cantidad > 1 ? 'intentos de acceso bloqueados' : 'intento de acceso bloqueado'
-      : this.etiquetaEvento(tipo).toLocaleLowerCase('es-EC');
-    return cantidad > 1
-      ? `${cantidad} ${termino}, el último ${this.fechaRelativa(fecha)}`
-      : `${this.etiquetaEvento(tipo)} · ${this.fechaRelativa(fecha)}`;
+    return formatearFechaEc(fecha, 'fechaHora');
   }
 
   @HostListener('document:mousemove')
@@ -325,10 +368,12 @@ export class App implements OnDestroy {
     this.avisoInactividad = false;
     this.temporizadorAvisoInactividad = setTimeout(() => {
       this.avisoInactividad = true;
+      this.cdr.markForCheck();
     }, (this.minutosInactividad - 1) * 60 * 1000);
     this.temporizadorInactividad = setTimeout(() => {
       this.cerrarSesionLocal();
       this.error = `Sesión cerrada tras ${this.minutosInactividad} minutos de inactividad.`;
+      this.cdr.markForCheck();
     }, this.minutosInactividad * 60 * 1000);
 
     if (Date.now() - this.ultimoPing > 4 * 60 * 1000) {
@@ -342,52 +387,23 @@ export class App implements OnDestroy {
   }
 
   @HostListener('document:keydown.escape')
-  cerrarModalAcceso(): void {
-    if (this.confirmacionPendiente) {
-      this.cerrarConfirmacion();
-      return;
-    }
+  cerrarMenuAlEsc(): void {
     if (this.menuMovilAbierto) {
       this.menuMovilAbierto = false;
-      return;
-    }
-    if (!this.usuarioActual) this.cerrarAcceso();
-  }
-
-  @HostListener('document:keydown', ['$event'])
-  atraparFocoDialogo(event: KeyboardEvent): void {
-    if (event.key !== 'Tab') return;
-    const dialogo = document.querySelector<HTMLElement>('.confirm-dialog, .auth-dialog');
-    if (!dialogo) return;
-    const elementos = Array.from(dialogo.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-    )).filter(elemento => elemento.offsetParent !== null);
-    if (!elementos.length) return;
-    const primero = elementos[0];
-    const ultimo = elementos[elementos.length - 1];
-    if (event.shiftKey && document.activeElement === primero) {
-      event.preventDefault();
-      ultimo.focus();
-    } else if (!event.shiftKey && document.activeElement === ultimo) {
-      event.preventDefault();
-      primero.focus();
     }
   }
 
   abrirAcceso(): void {
     this.limpiarAlertas();
-    this.focoAntesDialogo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!this.requiereMfa) {
       this.modoRegistro = false;
       this.modoRecuperacion = 'ninguno';
     }
     this.authOpen = true;
-    this.enfocarDialogo('.auth-dialog');
   }
 
   cerrarAcceso(): void {
     this.authOpen = false;
-    this.restaurarFoco();
   }
 
   irAInicio(): void {
@@ -440,6 +456,7 @@ export class App implements OnDestroy {
     this.temporizadorOtp = setInterval(() => {
       this.otpSecondsRestantes = Math.max(0, this.otpSecondsRestantes - 1);
       if (this.otpSecondsRestantes === 0) this.detenerTemporizadorOtp();
+      this.cdr.markForCheck();
     }, 1000);
   }
 
@@ -449,14 +466,12 @@ export class App implements OnDestroy {
     return `${minutos}:${segundos}`;
   }
 
-  get requisitosPassword(): { etiqueta: string; cumple: boolean }[] {
-    return [
-      { etiqueta: '12 caracteres', cumple: this.password.length >= 12 },
-      { etiqueta: 'Una mayúscula', cumple: /[A-Z]/.test(this.password) },
-      { etiqueta: 'Una minúscula', cumple: /[a-z]/.test(this.password) },
-      { etiqueta: 'Un número', cumple: /[0-9]/.test(this.password) },
-      { etiqueta: 'Un símbolo', cumple: /[^A-Za-z0-9]/.test(this.password) }
-    ];
+  get requisitosPassword(): RequisitoPassword[] {
+    return evaluarRequisitosPassword(this.password);
+  }
+
+  get fortalezaPassword(): { porcentaje: number; etiqueta: string; nivel: 'debil' | 'media' | 'fuerte' } {
+    return nivelFortalezaPassword(this.password);
   }
 
   mantenerSesionActiva(): void {
@@ -471,20 +486,16 @@ export class App implements OnDestroy {
   }
 
   pedirConfirmacion(titulo: string, mensaje: string, confirmar: string, ejecutar: () => void): void {
-    this.focoAntesDialogo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.confirmacionPendiente = { titulo, mensaje, confirmar, ejecutar };
-    this.enfocarDialogo('.confirm-dialog');
   }
 
   cerrarConfirmacion(): void {
     this.confirmacionPendiente = null;
-    this.restaurarFoco();
   }
 
   confirmarAccionDestructiva(): void {
     const ejecutar = this.confirmacionPendiente?.ejecutar;
     this.confirmacionPendiente = null;
-    this.restaurarFoco();
     ejecutar?.();
   }
 
@@ -507,25 +518,20 @@ export class App implements OnDestroy {
   navegarPestanas(event: KeyboardEvent): void {
     const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta'];
     const indice = pestanas.indexOf(this.pestanaActiva as PestanaPortal);
-    const siguiente = event.key === 'ArrowRight' ? (indice + 1) % pestanas.length
-      : event.key === 'ArrowLeft' ? (indice - 1 + pestanas.length) % pestanas.length
-        : event.key === 'Home' ? 0
-          : event.key === 'End' ? pestanas.length - 1 : -1;
+    const siguiente = event.key === 'ArrowRight'
+      ? (indice + 1) % pestanas.length
+      : event.key === 'ArrowLeft'
+        ? (indice - 1 + pestanas.length) % pestanas.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? pestanas.length - 1
+            : -1;
     if (siguiente < 0) return;
     event.preventDefault();
     const pestana = pestanas[siguiente];
     this.activarPestana(pestana);
     setTimeout(() => document.getElementById(`tab-${pestana}`)?.focus(), 0);
-  }
-
-  private enfocarDialogo(selector: string): void {
-    setTimeout(() => document.querySelector<HTMLElement>(`${selector} button, ${selector} input, ${selector} select`)?.focus(), 0);
-  }
-
-  private restaurarFoco(): void {
-    const elemento = this.focoAntesDialogo;
-    this.focoAntesDialogo = null;
-    setTimeout(() => elemento?.focus(), 0);
   }
 
   limpiarAlertas(): void {
@@ -540,74 +546,101 @@ export class App implements OnDestroy {
     this.limpiarAlertas();
     this.authSubmitted = true;
     this.cargando.registro = true;
-    this.api.registrar(this.nombre, this.email, this.password).pipe(finalize(() => this.cargando.registro = false)).subscribe({
-      next: () => {
-        this.mensaje = 'Cuenta creada. Inicia sesión y confirma el código MFA.';
-        this.modoRegistro = false;
-        this.password = '';
-        this.authSubmitted = false;
-      },
-      error: err => {
-        this.authSubmitted = false;
-        this.error = this.mensajeError(err, 'No se pudo completar el registro.');
-      }
-    });
+    this.api
+      .registrar(this.nombre, this.email, this.password)
+      .pipe(finalize(() => {
+        this.cargando.registro = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: () => {
+          this.mensaje = 'Cuenta creada. Inicia sesión y confirma el código MFA.';
+          this.modoRegistro = false;
+          this.password = '';
+          this.authSubmitted = false;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.authSubmitted = false;
+          this.error = this.mensajeError(err, 'No se pudo completar el registro.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   iniciarSesion(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
     this.cargando.login = true;
-    this.api.login(this.email, this.password).pipe(finalize(() => this.cargando.login = false)).subscribe({
-      next: res => {
-        this.requiereMfa = true;
-        this.usuarioPendienteId = res.usuarioId;
-        this.codigoOtpSimulado = res.codigoOtpSimulado || '';
-        this.mensaje = res.mensaje || 'Ingresa el código OTP de 6 dígitos.';
-        this.authSubmitted = false;
-        this.iniciarTemporizadorOtp();
-      },
-      error: err => {
-        this.authSubmitted = false;
-        this.error = this.mensajeError(err, 'Error al iniciar sesión.');
-      }
-    });
+    this.api
+      .login(this.email, this.password)
+      .pipe(finalize(() => {
+        this.cargando.login = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.requiereMfa = true;
+          this.usuarioPendienteId = res.usuarioId;
+          this.codigoOtpSimulado = res.codigoOtpSimulado || '';
+          this.mensaje = res.mensaje || 'Ingresa el código OTP de 6 dígitos.';
+          this.authSubmitted = false;
+          this.iniciarTemporizadorOtp();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.authSubmitted = false;
+          this.error = this.mensajeError(err, 'Error al iniciar sesión.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   confirmarMfa(): void {
     this.limpiarAlertas();
     this.codigoOtpError = '';
     this.cargando.mfa = true;
-    this.api.verificarMfa(this.usuarioPendienteId, this.codigoOtpIngresado).pipe(finalize(() => this.cargando.mfa = false)).subscribe({
-      next: res => {
-        this.api.setSessionToken(res.token);
-        this.usuarioActual = res;
-        this.requiereMfa = false;
-        this.authOpen = false;
-        this.codigoOtpIngresado = '';
-        this.codigoOtpSimulado = '';
-        this.detenerTemporizadorOtp();
-        const oferta = this.ofertaPendiente;
-        this.ofertaPendiente = null;
-        this.pestanaActiva = oferta ? 'reservas' : 'inicio';
-        this.mensaje = `Sesión iniciada como ${res.nombre}.`;
-        this.registrarActividad();
-        this.cargarReservas();
-        this.cargarLogs();
-        this.cargarSesiones();
-        if (oferta) this.seleccionarOferta(oferta);
-      },
-      error: err => {
-        this.codigoOtpError = this.mensajeError(err, 'Código OTP inválido. Revisa los 6 dígitos e intenta otra vez.');
-        this.error = this.codigoOtpError;
-      }
-    });
+    this.api
+      .verificarMfa(this.usuarioPendienteId, this.codigoOtpIngresado)
+      .pipe(finalize(() => {
+        this.cargando.mfa = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.api.setSessionToken(res.token);
+          this.usuarioActual = res;
+          this.requiereMfa = false;
+          this.authOpen = false;
+          this.codigoOtpIngresado = '';
+          this.codigoOtpSimulado = '';
+          this.detenerTemporizadorOtp();
+          const oferta = this.ofertaPendiente;
+          this.ofertaPendiente = null;
+          this.pestanaActiva = oferta ? 'reservas' : 'inicio';
+          this.mensaje = `Sesión iniciada como ${res.nombre}.`;
+          this.registrarActividad();
+          this.cargarReservas();
+          this.cargarLogs();
+          this.cargarSesiones();
+          if (oferta) this.seleccionarOferta(oferta);
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.codigoOtpError = this.mensajeError(err, 'Código OTP inválido. Revisa los 6 dígitos e intenta otra vez.');
+          this.error = this.codigoOtpError;
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   cerrarSesion(): void {
     this.api.cerrarSesion().subscribe({
       error: err => {
-        if (err?.status !== 401) this.error = 'No se pudo confirmar el cierre de sesión en el servidor.';
+        if (err?.status !== 401) {
+          this.error = 'No se pudo confirmar el cierre de sesión en el servidor.';
+          this.cdr.markForCheck();
+        }
       }
     });
     this.cerrarSesionLocal();
@@ -627,6 +660,7 @@ export class App implements OnDestroy {
     this.authOpen = false;
     this.pestanaActiva = 'auth';
     this.limpiarAlertas();
+    this.cdr.markForCheck();
   }
 
   private expirarSesion(): void {
@@ -637,10 +671,22 @@ export class App implements OnDestroy {
   cargarReservas(): void {
     if (!this.usuarioActual?.usuarioId) return;
     this.cargando.reservas = true;
-    this.api.listarReservas(this.usuarioActual.usuarioId).pipe(finalize(() => this.cargando.reservas = false)).subscribe({
-      next: data => this.reservas = data,
-      error: err => this.error = this.mensajeError(err, 'No se pudieron cargar las reservas.')
-    });
+    this.api
+      .listarReservas(this.usuarioActual.usuarioId)
+      .pipe(finalize(() => {
+        this.cargando.reservas = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.reservas = data;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudieron cargar las reservas.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   seleccionarOferta(oferta: OfertaViaje): void {
@@ -663,7 +709,10 @@ export class App implements OnDestroy {
       this.error = 'Inicia sesión y valida el MFA para reservar.';
       return;
     }
-    const pasajeros = this.nuevaReserva.pasajerosTexto.split(',').map(nombre => nombre.trim()).filter(Boolean);
+    const pasajeros = this.nuevaReserva.pasajerosTexto
+      .split(',')
+      .map(nombre => nombre.trim())
+      .filter(Boolean);
     const payload = {
       ofertaId: this.nuevaReserva.ofertaId,
       destino: this.nuevaReserva.destino,
@@ -675,35 +724,55 @@ export class App implements OnDestroy {
     };
     this.limpiarAlertas();
     this.cargando.crearReserva = true;
-    this.api.crearReserva(payload).pipe(finalize(() => this.cargando.crearReserva = false)).subscribe({
-      next: res => {
-        this.pagoPendiente = {
-          reservaId: res.reserva.id,
-          codigoOtpSimulado: res.codigoOtpSimulado || ''
-        };
-        this.mensaje = 'Reserva creada. Aprueba el pago con OTP antes de confirmarla.';
-        this.codigoOtpPago = '';
-        this.cargarReservas();
-        this.cargarLogs();
-      },
-      error: err => this.error = this.mensajeError(err, 'Error al crear la reserva.')
-    });
+    this.api
+      .crearReserva(payload)
+      .pipe(finalize(() => {
+        this.cargando.crearReserva = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.pagoPendiente = {
+            reservaId: res.reserva.id,
+            codigoOtpSimulado: res.codigoOtpSimulado || ''
+          };
+          this.mensaje = 'Reserva creada. Aprueba el pago con OTP antes de confirmarla.';
+          this.codigoOtpPago = '';
+          this.cargarReservas();
+          this.cargarLogs();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'Error al crear la reserva.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   confirmarPago(): void {
     if (!this.pagoPendiente) return;
     this.limpiarAlertas();
     this.cargando.pago = true;
-    this.api.confirmarPago(this.pagoPendiente.reservaId, this.codigoOtpPago).pipe(finalize(() => this.cargando.pago = false)).subscribe({
-      next: () => {
-        this.pagoPendiente = null;
-        this.codigoOtpPago = '';
-        this.mensaje = 'Pago aprobado con MFA. La reserva está confirmada.';
-        this.cargarReservas();
-        this.cargarLogs();
-      },
-      error: err => this.error = this.mensajeError(err, 'No se pudo aprobar el pago.')
-    });
+    this.api
+      .confirmarPago(this.pagoPendiente.reservaId, this.codigoOtpPago)
+      .pipe(finalize(() => {
+        this.cargando.pago = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: () => {
+          this.pagoPendiente = null;
+          this.codigoOtpPago = '';
+          this.mensaje = 'Pago aprobado con MFA. La reserva está confirmada.';
+          this.cargarReservas();
+          this.cargarLogs();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudo aprobar el pago.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   verDetalle(reservaId: string): void {
@@ -721,21 +790,37 @@ export class App implements OnDestroy {
 
   private ejecutarCancelarReserva(reservaId: string): void {
     this.cargando.cancelarReserva = true;
-    this.api.cancelarReserva(reservaId).pipe(finalize(() => this.cargando.cancelarReserva = false)).subscribe({
-      next: () => {
-        this.mensaje = 'Reserva cancelada. No se procesó ningún reembolso real.';
-        this.detalleReservaId = '';
-        this.cargarReservas();
-        this.cargarLogs();
-      },
-      error: err => this.error = this.mensajeError(err, 'No se pudo cancelar la reserva.')
-    });
+    this.api
+      .cancelarReserva(reservaId)
+      .pipe(finalize(() => {
+        this.cargando.cancelarReserva = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: () => {
+          this.mensaje = 'Reserva cancelada. No se procesó ningún reembolso real.';
+          this.detalleReservaId = '';
+          this.cargarReservas();
+          this.cargarLogs();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudo cancelar la reserva.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   comprobarIntegridad(reservaId: string): void {
     this.api.verificarIntegridad(reservaId).subscribe({
-      next: resultado => this.resultadoIntegridad[reservaId] = resultado,
-      error: err => this.error = this.mensajeError(err, 'No se pudo verificar la integridad.')
+      next: resultado => {
+        this.resultadoIntegridad = { ...this.resultadoIntegridad, [reservaId]: resultado };
+        this.cdr.markForCheck();
+      },
+      error: err => {
+        this.error = this.mensajeError(err, 'No se pudo verificar la integridad.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -755,8 +840,12 @@ export class App implements OnDestroy {
       next: res => {
         this.cerrarSesionLocal();
         this.mensaje = `${res.mensaje} Las sesiones y OTP pendientes fueron invalidados. Restablece tu contraseña para recuperar el acceso.`;
+        this.cdr.markForCheck();
       },
-      error: err => this.error = this.mensajeError(err, 'Error al simular phishing.')
+      error: err => {
+        this.error = this.mensajeError(err, 'Error al simular phishing.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -767,8 +856,12 @@ export class App implements OnDestroy {
         this.cargarReservas();
         this.comprobarIntegridad(reservaId);
         this.cargarLogs();
+        this.cdr.markForCheck();
       },
-      error: err => this.error = this.mensajeError(err, 'Error al simular ransomware.')
+      error: err => {
+        this.error = this.mensajeError(err, 'Error al simular ransomware.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -779,8 +872,12 @@ export class App implements OnDestroy {
         this.cargarReservas();
         this.comprobarIntegridad(reservaId);
         this.cargarLogs();
+        this.cdr.markForCheck();
       },
-      error: err => this.error = this.mensajeError(err, 'Error al restaurar reserva.')
+      error: err => {
+        this.error = this.mensajeError(err, 'Error al restaurar reserva.');
+        this.cdr.markForCheck();
+      }
     });
   }
 
@@ -788,60 +885,98 @@ export class App implements OnDestroy {
     this.limpiarAlertas();
     this.authSubmitted = true;
     this.cargando.recuperacion = true;
-    this.api.solicitarRecuperacion(this.correoRecuperacion).pipe(finalize(() => this.cargando.recuperacion = false)).subscribe({
-      next: res => {
-        this.codigoOtpRecuperacionDemo = res.codigoOtpSimulado || '';
-        this.modoRecuperacion = 'restablecer';
-        this.mensaje = res.mensaje;
-        this.authSubmitted = false;
-      },
-      error: err => {
-        this.authSubmitted = false;
-        this.error = this.mensajeError(err, 'No se pudo solicitar la recuperación.');
-      }
-    });
+    this.api
+      .solicitarRecuperacion(this.correoRecuperacion)
+      .pipe(finalize(() => {
+        this.cargando.recuperacion = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.codigoOtpRecuperacionDemo = res.codigoOtpSimulado || '';
+          this.modoRecuperacion = 'restablecer';
+          this.mensaje = res.mensaje;
+          this.authSubmitted = false;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.authSubmitted = false;
+          this.error = this.mensajeError(err, 'No se pudo solicitar la recuperación.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   restablecerClave(): void {
     this.limpiarAlertas();
     this.authSubmitted = true;
     this.cargando.restablecer = true;
-    this.api.restablecerClave(this.correoRecuperacion, this.codigoRecuperacion, this.passwordNueva).pipe(finalize(() => this.cargando.restablecer = false)).subscribe({
-      next: res => {
-        this.modoRecuperacion = 'ninguno';
-        this.email = this.correoRecuperacion;
-        this.password = '';
-        this.passwordNueva = '';
-        this.codigoRecuperacion = '';
-        this.codigoOtpRecuperacionDemo = '';
-        this.mensaje = res.mensaje;
-        this.authSubmitted = false;
-      },
-      error: err => {
-        this.authSubmitted = false;
-        this.error = this.mensajeError(err, 'No se pudo restablecer la contraseña.');
-      }
-    });
+    this.api
+      .restablecerClave(this.correoRecuperacion, this.codigoRecuperacion, this.passwordNueva)
+      .pipe(finalize(() => {
+        this.cargando.restablecer = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.modoRecuperacion = 'ninguno';
+          this.email = this.correoRecuperacion;
+          this.password = '';
+          this.passwordNueva = '';
+          this.codigoRecuperacion = '';
+          this.codigoOtpRecuperacionDemo = '';
+          this.mensaje = res.mensaje;
+          this.authSubmitted = false;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.authSubmitted = false;
+          this.error = this.mensajeError(err, 'No se pudo restablecer la contraseña.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   cargarLogs(): void {
     if (!this.usuarioActual) return;
     this.cargando.logs = true;
-    this.api.listarLogs().pipe(finalize(() => this.cargando.logs = false)).subscribe({
-      next: data => {
-        this.logs = data;
-        this.reiniciarPaginaLog();
-      },
-      error: err => this.error = this.mensajeError(err, 'No se pudo cargar la bitácora.')
-    });
+    this.api
+      .listarLogs()
+      .pipe(finalize(() => {
+        this.cargando.logs = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.logs = data;
+          this.reiniciarPaginaLog();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudo cargar la bitácora.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   cargarSesiones(): void {
     this.cargando.sesiones = true;
-    this.api.listarSesiones().pipe(finalize(() => this.cargando.sesiones = false)).subscribe({
-      next: data => this.sesiones = data,
-      error: err => this.error = this.mensajeError(err, 'No se pudo cargar la actividad de la cuenta.')
-    });
+    this.api
+      .listarSesiones()
+      .pipe(finalize(() => {
+        this.cargando.sesiones = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.sesiones = data;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudo cargar la actividad de la cuenta.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   cerrarOtrasSesiones(): void {
@@ -855,17 +990,34 @@ export class App implements OnDestroy {
 
   private ejecutarCerrarOtrasSesiones(): void {
     this.cargando.cerrarSesiones = true;
-    this.api.cerrarOtrasSesiones().pipe(finalize(() => this.cargando.cerrarSesiones = false)).subscribe({
-      next: res => {
-        this.mensaje = res.mensaje;
-        this.cargarSesiones();
-      },
-      error: err => this.error = this.mensajeError(err, 'No se pudieron cerrar las otras sesiones.')
-    });
+    this.api
+      .cerrarOtrasSesiones()
+      .pipe(finalize(() => {
+        this.cargando.cerrarSesiones = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.mensaje = res.mensaje;
+          this.cargarSesiones();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.error = this.mensajeError(err, 'No se pudieron cerrar las otras sesiones.');
+          this.cdr.markForCheck();
+        }
+      });
   }
 
   exportarBitacora(): void {
-    const columnas = ['fechaEvento', 'tipoEvento', 'severidad', 'ipOrigen', 'dispositivo', 'detalle'];
+    const columnas: (keyof LogSeguridadDto)[] = [
+      'fechaEvento',
+      'tipoEvento',
+      'severidad',
+      'ipOrigen',
+      'dispositivo',
+      'detalle'
+    ];
     const filas = this.logsFiltrados.map(log => columnas.map(columna => this.valorCsv(log[columna])).join(','));
     const csv = [columnas.join(','), ...filas].join('\r\n');
     const archivo = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
