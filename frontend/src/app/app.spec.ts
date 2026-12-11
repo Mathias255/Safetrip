@@ -159,4 +159,44 @@ describe('App', () => {
     expect(app.ofertasFiltradas).toHaveLength(0);
     expect(app.ofertasQueExcedenPrecio).toBe(true);
   });
+
+  it('blocks normal users from accessing the admin section', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.usuarioActual = { usuarioId: 'user-1', nombre: 'Ana Normal', rol: 'USER' };
+    app.vistaAdmin = true;
+    fixture.detectChanges();
+
+    expect(app.esAdminAutenticado).toBe(false);
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).toContain('Apartado exclusivo para administradores');
+    expect(text).toContain('no tienen acceso');
+  });
+
+  it('allows admin login through the dedicated admin endpoint', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const api = TestBed.inject(ApiService) as any;
+    api.loginAdmin = () => of({
+      autenticado: true,
+      usuarioId: 'admin-1',
+      nombre: 'Alexis Administrador',
+      email: 'alexisadmin5678@gmail.com',
+      rol: 'ADMIN',
+      token: 'admin-token'
+    });
+    api.adminResumen = () => of({ totalUsuarios: 3, totalReservas: 2, alertasCriticas: 1, alertasAltas: 1, sesionesActivas: 2 });
+    api.adminListarUsuarios = () => of([]);
+    api.adminListarLogs = () => of([]);
+    api.adminListarReservas = () => of([]);
+    api.setSessionToken = vi.fn();
+    api.registrarActividad = () => of({ estado: 'ACTIVA' });
+
+    app.iniciarSesionAdmin({ email: 'alexisadmin5678@gmail.com', password: 'secret' });
+    fixture.detectChanges();
+
+    expect(app.esAdminAutenticado).toBe(true);
+    expect(app.vistaAdmin).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Control general de SafeTrip');
+  });
 });

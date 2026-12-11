@@ -208,6 +208,52 @@ class AuthServiceTests {
                 .get("$set", org.bson.Document.class).getBoolean("usado"));
     }
 
+    @Test
+    void registroSiempreAsignaRolUser() {
+        when(usuarioRepository.existsByEmail("nuevo@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("SafeTrip2026!Clave")).thenReturn("hashed");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Usuario guardado = service.registrar("Nuevo", "nuevo@example.com", "SafeTrip2026!Clave", "ip", "test");
+
+        assertEquals("USER", guardado.getRol());
+    }
+
+    @Test
+    void usuarioNormalNoPuedeIngresarAlApartadoAdmin() {
+        Usuario normal = usuarioParaLogin();
+        normal.setRol("USER");
+        when(usuarioRepository.findByEmail("ana@example.com")).thenReturn(Optional.of(normal));
+
+        assertThrows(SecurityException.class,
+                () -> service.iniciarSesionAdmin("ana@example.com", "cualquiera", "ip", "test"));
+    }
+
+    @Test
+    void adminIngresaPorSuApartadoConRolAdmin() {
+        Usuario admin = new Usuario();
+        admin.setId("admin-1");
+        admin.setNombre("Alexis Administrador");
+        admin.setEmail("alexisadmin5678@gmail.com");
+        admin.setPasswordHash("hash-admin");
+        admin.setRol("ADMIN");
+        admin.setEstadoCuenta("ACTIVA");
+        when(usuarioRepository.findByEmail("alexisadmin5678@gmail.com")).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("alexis78990", "hash-admin")).thenReturn(true);
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        var sesionObj = new com.safetrip.backend.model.SesionSegura();
+        sesionObj.setId("ses-admin-1");
+        sesionObj.setExpiraEn(Instant.now().plusSeconds(3600));
+        when(sessionService.crear("admin-1", "test", "ip"))
+                .thenReturn(new SesionSeguraService.SesionCreada("token-admin-xyz", sesionObj));
+
+        var resultado = service.iniciarSesionAdmin("alexisadmin5678@gmail.com", "alexis78990", "ip", "test");
+
+        assertEquals(true, resultado.get("autenticado"));
+        assertEquals("ADMIN", resultado.get("rol"));
+        assertEquals("token-admin-xyz", resultado.get("token"));
+    }
+
     private Usuario usuarioParaLogin() {
         Usuario usuario = new Usuario();
         usuario.setId("usuario-1");

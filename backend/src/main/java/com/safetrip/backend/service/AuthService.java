@@ -75,6 +75,7 @@ public class AuthService {
         usuario.setNombre(nombre.trim());
         usuario.setEmail(email);
         usuario.setPasswordHash(passwordEncoder.encode(password));
+        usuario.setRol("USER");
         usuario.setMfaHabilitado(true);
         usuario.setMetodoMfa("OTP_EMAIL");
         usuario.setIntentosFallidos(0);
@@ -98,6 +99,12 @@ public class AuthService {
         if (usuario == null) {
             passwordEncoder.matches(password, HASH_CONTRASENA_FALSA);
             throw new IllegalArgumentException("Credenciales inválidas.");
+        }
+
+        if ("ADMIN".equalsIgnoreCase(usuario.getRol())) {
+            registrarLog("INTENTO_ACCESO_BLOQUEADO", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
+                    "Intento de acceso de administrador por el portal de viajeros");
+            throw new IllegalStateException("Esta cuenta es de administrador. Ingresa desde el apartado de administración.");
         }
 
         if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
@@ -157,6 +164,12 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findById(usuarioId)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado."));
 
+        if ("ADMIN".equalsIgnoreCase(usuario.getRol())) {
+            registrarLog("INTENTO_ACCESO_BLOQUEADO", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
+                    "Intento de acceso de administrador por el portal de viajeros");
+            throw new IllegalStateException("Esta cuenta es de administrador. Ingresa desde el apartado de administración.");
+        }
+
         if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
             throw new IllegalStateException("Cuenta bloqueada por alerta de phishing. Requiere recuperación.");
         }
@@ -192,6 +205,78 @@ public class AuthService {
         respuesta.put("usuarioId", usuario.getId());
         respuesta.put("nombre", usuario.getNombre());
         respuesta.put("email", usuario.getEmail());
+        respuesta.put("rol", usuario.getRol());
+        respuesta.put("token", sesion.token());
+        respuesta.put("sesionId", sesion.sesion().getId());
+        respuesta.put("expiraEn", sesion.sesion().getExpiraEn());
+        return respuesta;
+    }
+
+    public Map<String, Object> iniciarSesionAdmin(String email, String password, String ipOrigen, String dispositivo) {
+        if (email == null || password == null || email.isBlank() || password.isBlank()) {
+            throw new IllegalArgumentException("Credenciales de administrador inválidas.");
+        }
+        String emailNormalizado = email.trim().toLowerCase();
+        Usuario usuario = usuarioRepository.findByEmail(emailNormalizado).orElse(null);
+        if (usuario == null) {
+            passwordEncoder.matches(password, HASH_CONTRASENA_FALSA);
+            throw new IllegalArgumentException("Credenciales de administrador inválidas.");
+        }
+
+        if (!"ADMIN".equalsIgnoreCase(usuario.getRol())) {
+            registrarLog("INTENTO_ACCESO_BLOQUEADO", "ALTA", usuario.getId(), ipOrigen, dispositivo,
+                    "Usuario sin permisos intentó ingresar al apartado de administrador");
+            throw new SecurityException("Acceso denegado: los usuarios normales no tienen permisos de administrador.");
+        }
+
+        if ("BLOQUEADA_PHISHING".equals(usuario.getEstadoCuenta())) {
+            registrarLog("INTENTO_ACCESO_BLOQUEADO", "ALTA", usuario.getId(), ipOrigen, dispositivo,
+                    "Acceso de administrador rechazado: cuenta bloqueada por incidente");
+            throw new IllegalStateException("Cuenta de administrador bloqueada.");
+        }
+
+        if (usuario.getBloqueadaHasta() != null) {
+            if (usuario.getBloqueadaHasta().isAfter(Instant.now())) {
+                throw new IllegalStateException("Cuenta de administrador bloqueada temporalmente por intentos fallidos.");
+            }
+            usuario.setIntentosFallidos(0);
+            usuario.setEstadoCuenta("ACTIVA");
+            usuario.setBloqueadaHasta(null);
+            usuarioRepository.save(usuario);
+        }
+
+        if (!passwordEncoder.matches(password, usuario.getPasswordHash())) {
+            int intentos = usuario.getIntentosFallidos() + 1;
+            usuario.setIntentosFallidos(intentos);
+            if (intentos >= 3) {
+                usuario.setEstadoCuenta("BLOQUEADA_INTENTOS");
+                usuario.setBloqueadaHasta(Instant.now().plus(5, ChronoUnit.MINUTES));
+                usuarioRepository.save(usuario);
+                registrarLog("BLOQUEO_CUENTA", "ALTA", usuario.getId(), ipOrigen, dispositivo,
+                        "Cuenta de administrador bloqueada 5 minutos tras 3 intentos fallidos");
+                throw new IllegalStateException("Cuenta de administrador bloqueada temporalmente por intentos fallidos.");
+            }
+            usuarioRepository.save(usuario);
+            registrarLog("INTENTO_FALLIDO", "MEDIA", usuario.getId(), ipOrigen, dispositivo,
+                    "Contraseña incorrecta en acceso de administrador (intento " + intentos + " de 3)");
+            throw new IllegalArgumentException("Credenciales de administrador inválidas.");
+        }
+
+        usuario.setIntentosFallidos(0);
+        usuario.setEstadoCuenta("ACTIVA");
+        usuario.setBloqueadaHasta(null);
+        usuarioRepository.save(usuario);
+
+        registrarLog("LOGIN_EXITOSO", "BAJA", usuario.getId(), ipOrigen, dispositivo,
+                "Acceso concedido al apartado de administración");
+        SesionSeguraService.SesionCreada sesion = sessionService.crear(usuario.getId(), dispositivo, ipOrigen);
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("autenticado", true);
+        respuesta.put("usuarioId", usuario.getId());
+        respuesta.put("nombre", usuario.getNombre());
+        respuesta.put("email", usuario.getEmail());
+        respuesta.put("rol", "ADMIN");
         respuesta.put("token", sesion.token());
         respuesta.put("sesionId", sesion.sesion().getId());
         respuesta.put("expiraEn", sesion.sesion().getExpiraEn());

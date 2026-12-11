@@ -14,6 +14,7 @@ public class Usuario {
     @Indexed(name = "email_1", unique = true)
     private String email;
     private String passwordHash;
+    private String rol = "USER";
     private boolean mfaHabilitado;
     private String metodoMfa;
     private int intentosFallidos;
@@ -35,6 +36,9 @@ public class Usuario {
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    public String getRol() { return (rol == null || rol.isBlank()) ? "USER" : rol; }
+    public void setRol(String rol) { this.rol = (rol == null || rol.isBlank()) ? "USER" : rol; }
 
     public boolean isMfaHabilitado() { return mfaHabilitado; }
     public void setMfaHabilitado(boolean mfaHabilitado) { this.mfaHabilitado = mfaHabilitado; }

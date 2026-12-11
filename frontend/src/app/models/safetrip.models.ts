@@ -95,9 +95,29 @@ export interface UsuarioAutenticado {
   usuarioId: string;
   nombre: string;
   email?: string;
+  rol?: 'USER' | 'ADMIN' | string;
   token?: string;
   sesionId?: string;
   expiraEn?: string;
+  esAdmin?: boolean;
+}
+
+export interface AdminResumenDto {
+  totalUsuarios: number;
+  totalReservas: number;
+  alertasCriticas: number;
+  alertasAltas: number;
+  sesionesActivas: number;
+}
+
+export interface AdminUsuarioDto {
+  id: string;
+  nombre: string;
+  email: string;
+  rol: string;
+  estadoCuenta: string;
+  intentosFallidos: number;
+  creadoEn?: string;
 }
 
 export interface ConfirmacionPendiente {

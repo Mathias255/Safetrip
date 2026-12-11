@@ -27,6 +27,10 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/auth/login`, { email, password });
   }
 
+  loginAdmin(email: string, password: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/auth/admin/login`, { email, password });
+  }
+
   verificarMfa(usuarioId: string, codigo: string): Observable<any> {
     return this.http.post(`${this.baseUrl}/auth/verificar-mfa`, { usuarioId, codigo });
   }
@@ -41,29 +45,6 @@ export class ApiService {
 
   listarOfertas(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/ofertas`);
-  }
-
-  /* --- Admin: Gestión de viajes (ofertas) --- */
-  crearOferta(oferta: any): Observable<any> {
-    return this.http.post(`${this.baseUrl}/ofertas`, oferta, this.opcionesAutorizadas());
-  }
-
-  actualizarOferta(id: string, oferta: any): Observable<any> {
-    return this.http.put(`${this.baseUrl}/ofertas/${id}`, oferta, this.opcionesAutorizadas());
-  }
-
-  eliminarOferta(id: string): Observable<any> {
-    return this.http.delete(`${this.baseUrl}/ofertas/${id}`, this.opcionesAutorizadas());
-  }
-
-  /* --- Admin: Reservas de todos los usuarios --- */
-  listarTodasReservas(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/reservas`, this.opcionesAutorizadas());
-  }
-
-  /* --- Admin: Perfil de usuario --- */
-  actualizarPerfil(usuarioId: string, nombre: string): Observable<any> {
-    return this.http.patch(`${this.baseUrl}/usuarios/${usuarioId}/perfil`, { nombre }, this.opcionesAutorizadas());
   }
 
   listarReservas(usuarioId: string): Observable<any[]> {
@@ -116,6 +97,26 @@ export class ApiService {
 
   registrarActividad(): Observable<any> {
     return this.http.post(`${this.baseUrl}/sesiones/actividad`, {}, this.opcionesAutorizadas());
+  }
+
+  adminResumen(): Observable<any> {
+    return this.http.get(`${this.baseUrl}/admin/resumen`, this.opcionesAutorizadas());
+  }
+
+  adminListarUsuarios(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/admin/usuarios`, this.opcionesAutorizadas());
+  }
+
+  adminCambiarEstadoUsuario(usuarioId: string, estado: 'ACTIVA' | 'BLOQUEADA_ADMIN'): Observable<any> {
+    return this.http.post(`${this.baseUrl}/admin/usuarios/${usuarioId}/estado`, { estado }, this.opcionesAutorizadas());
+  }
+
+  adminListarReservas(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/admin/reservas`, this.opcionesAutorizadas());
+  }
+
+  adminListarLogs(): Observable<any[]> {
+    return this.http.get<any[]>(`${this.baseUrl}/admin/logs`, this.opcionesAutorizadas());
   }
 
   private opcionesAutorizadas(): { headers: HttpHeaders } {

@@ -1,5 +1,6 @@
 package com.safetrip.backend.controller;
 
+import com.safetrip.backend.config.AdminBootstrap;
 import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,9 +15,11 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final AdminBootstrap adminBootstrap;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AdminBootstrap adminBootstrap) {
         this.authService = authService;
+        this.adminBootstrap = adminBootstrap;
     }
 
     @PostMapping("/registro")
@@ -50,6 +53,28 @@ public class AuthController {
                     dispositivo
             );
             return ResponseEntity.ok(resultado);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/admin/login")
+    public ResponseEntity<?> loginAdmin(@RequestBody Map<String, String> body,
+                                        @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+                                        HttpServletRequest request) {
+        adminBootstrap.asegurarAdmin();
+        try {
+            Map<String, Object> resultado = authService.iniciarSesionAdmin(
+                    body.get("email"),
+                    body.get("password"),
+                    request.getRemoteAddr(),
+                    dispositivo
+            );
+            return ResponseEntity.ok(resultado);
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {

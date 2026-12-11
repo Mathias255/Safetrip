@@ -1,9 +1,11 @@
 import { afterNextRender, ChangeDetectorRef, Component, HostListener, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { finalize } from 'rxjs';
+import { finalize, forkJoin } from 'rxjs';
 import { ApiService } from './services/api.service';
 import {
+  AdminResumenDto,
+  AdminUsuarioDto,
   AlertaAgrupada,
   BusquedaPublica,
   ClaveCarga,
@@ -32,19 +34,15 @@ import {
   nivelFortalezaPassword,
   resumenAlerta as buildResumenAlerta
 } from './utils/formatters';
-import { BadgeComponent } from './shared/components/badge/badge.component';
+import { AdminPanelComponent } from './admin/admin-panel.component';
 import { ButtonComponent } from './shared/components/button/button.component';
-import { EmptyStateComponent } from './shared/components/empty-state/empty-state.component';
 import { FormFieldComponent } from './shared/components/form-field/form-field.component';
 import { ModalComponent } from './shared/components/modal/modal.component';
-import { OfferCardComponent } from './shared/components/offer-card/offer-card.component';
 import { ToastComponent } from './shared/components/toast/toast.component';
-import { AdminPerfilTabComponent } from './tabs/admin-perfil-tab/admin-perfil-tab.component';
-import { AdminReservasTabComponent } from './tabs/admin-reservas-tab/admin-reservas-tab.component';
-import { AdminViajesTabComponent } from './tabs/admin-viajes-tab/admin-viajes-tab.component';
 import { BuscarViajesTabComponent } from './tabs/buscar-viajes-tab/buscar-viajes-tab.component';
 import { MiCuentaTabComponent } from './tabs/mi-cuenta-tab/mi-cuenta-tab.component';
 import { MisReservasTabComponent } from './tabs/mis-reservas-tab/mis-reservas-tab.component';
+import { PortadaComponent } from './tabs/portada/portada.component';
 import { ResumenTabComponent } from './tabs/resumen-tab/resumen-tab.component';
 import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.component';
 
@@ -54,16 +52,12 @@ import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.compon
   imports: [
     CommonModule,
     FormsModule,
-    BadgeComponent,
     ButtonComponent,
-    EmptyStateComponent,
     FormFieldComponent,
     ModalComponent,
-    OfferCardComponent,
     ToastComponent,
-    AdminViajesTabComponent,
-    AdminReservasTabComponent,
-    AdminPerfilTabComponent,
+    PortadaComponent,
+    AdminPanelComponent,
     ResumenTabComponent,
     BuscarViajesTabComponent,
     MisReservasTabComponent,
@@ -75,6 +69,7 @@ import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.compon
 })
 export class App implements OnDestroy {
   pestanaActiva: 'auth' | PestanaPortal = 'auth';
+  vistaAdmin = false;
   authOpen = false;
   menuMovilAbierto = false;
   temaOscuro = false;
@@ -112,11 +107,14 @@ export class App implements OnDestroy {
   usuarioActual: UsuarioAutenticado | null = null;
   private ofertaPendiente: OfertaViaje | null = null;
 
-  adminTabActiva: 'viajes' | 'reservas' | 'perfil' = 'viajes';
-  ofertasAdmin: OfertaViaje[] = [];
-  cargandoOfertasAdmin = false;
-  reservasAdmin: any[] = [];
-  cargandoReservasAdmin = false;
+  // Estado del apartado exclusivo de administración
+  adminCargandoLogin = false;
+  adminCargandoDatos = false;
+  adminError = '';
+  adminResumen: AdminResumenDto | null = null;
+  adminUsuarios: AdminUsuarioDto[] = [];
+  adminLogs: LogSeguridadDto[] = [];
+  adminReservas: ReservaDto[] = [];
 
   sesiones: SesionSeguraDto[] = [];
   mostrarTodasSesiones = false;
@@ -182,6 +180,9 @@ export class App implements OnDestroy {
   constructor(private api: ApiService, private cdr: ChangeDetectorRef) {
     afterNextRender(() => {
       this.restaurarTema();
+      if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+        this.vistaAdmin = true;
+      }
       this.cargando.ofertas = true;
       this.api
         .listarOfertas()
@@ -200,6 +201,10 @@ export class App implements OnDestroy {
           }
         });
     });
+  }
+
+  get esAdminAutenticado(): boolean {
+    return (this.usuarioActual?.rol || '').toUpperCase() === 'ADMIN';
   }
 
   get mensaje(): string {
@@ -221,6 +226,112 @@ export class App implements OnDestroy {
     this.detenerTemporizadorInactividad();
     this.detenerTemporizadorOtp();
     if (this.temporizadorMensaje) clearTimeout(this.temporizadorMensaje);
+  }
+
+  @HostListener('window:popstate')
+  sincronizarRuta(): void {
+    if (typeof window === 'undefined') return;
+    this.vistaAdmin = window.location.pathname.startsWith('/admin');
+  }
+
+  abrirApartadoAdmin(): void {
+    this.cerrarAcceso();
+    this.adminError = '';
+    this.vistaAdmin = true;
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/admin')) {
+      window.history.pushState({}, '', '/admin');
+    }
+    if (this.esAdminAutenticado) {
+      this.cargarDatosAdmin();
+    }
+  }
+
+  volverAlPortal(): void {
+    this.vistaAdmin = false;
+    this.adminError = '';
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      window.history.pushState({}, '', '/');
+    }
+    if (this.usuarioActual && !this.esAdminAutenticado && this.pestanaActiva === 'auth') {
+      this.pestanaActiva = 'inicio';
+    }
+  }
+
+  iniciarSesionAdmin(credenciales: { email: string; password: string }): void {
+    this.adminError = '';
+    this.limpiarAlertas();
+    this.adminCargandoLogin = true;
+    this.api
+      .loginAdmin(credenciales.email, credenciales.password)
+      .pipe(finalize(() => {
+        this.adminCargandoLogin = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: res => {
+          this.api.setSessionToken(res.token);
+          this.usuarioActual = res;
+          this.vistaAdmin = true;
+          this.mensaje = `Sesión de administrador iniciada como ${res.nombre}.`;
+          this.registrarActividad();
+          this.cargarDatosAdmin();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.adminError = err?.error?.error || this.mensajeError(err, 'Credenciales de administrador inválidas.');
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  cargarDatosAdmin(): void {
+    if (!this.esAdminAutenticado) return;
+    this.adminCargandoDatos = true;
+    forkJoin({
+      resumen: this.api.adminResumen(),
+      usuarios: this.api.adminListarUsuarios(),
+      logs: this.api.adminListarLogs(),
+      reservas: this.api.adminListarReservas()
+    })
+      .pipe(finalize(() => {
+        this.adminCargandoDatos = false;
+        this.cdr.markForCheck();
+      }))
+      .subscribe({
+        next: data => {
+          this.adminResumen = data.resumen;
+          this.adminUsuarios = data.usuarios;
+          this.adminLogs = data.logs;
+          this.adminReservas = data.reservas;
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.adminError = this.mensajeError(err, 'No se pudo cargar la información de administración.');
+          this.cdr.markForCheck();
+        }
+      });
+  }
+
+  cambiarEstadoUsuarioAdmin(evento: { usuario: AdminUsuarioDto; estado: 'ACTIVA' | 'BLOQUEADA_ADMIN' }): void {
+    if (!this.esAdminAutenticado) return;
+    const accionTexto = evento.estado === 'BLOQUEADA_ADMIN' ? 'Bloquear usuario' : 'Activar usuario';
+    const detalleTexto = evento.estado === 'BLOQUEADA_ADMIN'
+      ? `Se revocarán las sesiones de ${evento.usuario.email} y no podrá iniciar sesión.`
+      : `Se habilitará nuevamente el acceso para ${evento.usuario.email}.`;
+
+    this.pedirConfirmacion(accionTexto, detalleTexto, accionTexto, () => {
+      this.api.adminCambiarEstadoUsuario(evento.usuario.id, evento.estado).subscribe({
+        next: res => {
+          this.mensaje = res.mensaje;
+          this.cargarDatosAdmin();
+          this.cdr.markForCheck();
+        },
+        error: err => {
+          this.adminError = this.mensajeError(err, 'No se pudo actualizar el estado del usuario.');
+          this.cdr.markForCheck();
+        }
+      });
+    });
   }
 
   alternarTema(): void {
@@ -420,7 +531,10 @@ export class App implements OnDestroy {
 
   irAInicio(): void {
     this.cerrarAcceso();
-    if (this.usuarioActual) this.pestanaActiva = 'inicio';
+    this.volverAlPortal();
+    if (this.usuarioActual && !this.esAdminAutenticado) {
+      this.pestanaActiva = 'inicio';
+    }
   }
 
   buscarDesdePortada(): void {
@@ -433,7 +547,7 @@ export class App implements OnDestroy {
   }
 
   reservarOferta(oferta: OfertaViaje): void {
-    if (this.usuarioActual) {
+    if (this.usuarioActual && !this.esAdminAutenticado) {
       this.seleccionarOferta(oferta);
       return;
     }
@@ -524,15 +638,11 @@ export class App implements OnDestroy {
     } else if (pestana === 'cuenta') {
       this.cargarSesiones();
       this.cargarLogs();
-    } else if (pestana === 'admin') {
-      this.adminTabActiva = 'viajes';
-      this.cargarOfertasAdmin();
-      this.cargarTodasReservas();
     }
   }
 
   navegarPestanas(event: KeyboardEvent): void {
-    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta', 'admin'];
+    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta'];
     const indice = pestanas.indexOf(this.pestanaActiva as PestanaPortal);
     const siguiente = event.key === 'ArrowRight'
       ? (indice + 1) % pestanas.length
@@ -625,7 +735,7 @@ export class App implements OnDestroy {
       .subscribe({
         next: res => {
           this.api.setSessionToken(res.token);
-          this.usuarioActual = res;
+          this.usuarioActual = { ...res, rol: res.rol || 'USER' };
           this.requiereMfa = false;
           this.authOpen = false;
           this.codigoOtpIngresado = '';
@@ -670,6 +780,10 @@ export class App implements OnDestroy {
     this.ofertaPendiente = null;
     this.reservas = [];
     this.sesiones = [];
+    this.adminResumen = null;
+    this.adminUsuarios = [];
+    this.adminLogs = [];
+    this.adminReservas = [];
     this.pagoPendiente = null;
     this.codigoOtpPago = '';
     this.requiereMfa = false;
@@ -990,46 +1104,6 @@ export class App implements OnDestroy {
         },
         error: err => {
           this.error = this.mensajeError(err, 'No se pudo cargar la actividad de la cuenta.');
-          this.cdr.markForCheck();
-        }
-      });
-  }
-
-  cargarOfertasAdmin(): void {
-    this.cargandoOfertasAdmin = true;
-    this.api
-      .listarOfertas()
-      .pipe(finalize(() => {
-        this.cargandoOfertasAdmin = false;
-        this.cdr.markForCheck();
-      }))
-      .subscribe({
-        next: data => {
-          this.ofertasAdmin = data;
-          this.cdr.markForCheck();
-        },
-        error: err => {
-          this.error = this.mensajeError(err, 'No se pudieron cargar los viajes para administración.');
-          this.cdr.markForCheck();
-        }
-      });
-  }
-
-  cargarTodasReservas(): void {
-    this.cargandoReservasAdmin = true;
-    this.api
-      .listarTodasReservas()
-      .pipe(finalize(() => {
-        this.cargandoReservasAdmin = false;
-        this.cdr.markForCheck();
-      }))
-      .subscribe({
-        next: data => {
-          this.reservasAdmin = data;
-          this.cdr.markForCheck();
-        },
-        error: err => {
-          this.error = this.mensajeError(err, 'No se pudieron cargar las reservas para administración.');
           this.cdr.markForCheck();
         }
       });

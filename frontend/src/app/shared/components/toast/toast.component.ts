@@ -103,12 +103,13 @@ export type ToastVariant = 'success' | 'error' | 'warning';
       .st-toast-floating {
         left: 12px;
         right: 12px;
-        top: 74px;
+        top: auto;
+        bottom: 14px;
         max-width: none;
       }
       .st-toast-bottom {
         top: auto;
-        bottom: 12px;
+        bottom: 14px;
         flex-wrap: wrap;
       }
     }

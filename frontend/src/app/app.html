@@ -17,7 +17,7 @@
         <span>{{ temaOscuro ? 'Claro' : 'Oscuro' }}</span>
       </button>
 
-      <nav *ngIf="!usuarioActual" class="public-nav" aria-label="Navegación principal">
+      <nav *ngIf="!usuarioActual && !vistaAdmin" class="public-nav" aria-label="Navegación principal">
         <a href="#buscar">Reservar</a>
         <a href="#ofertas">Ofertas</a>
         <a href="#experiencia">Experiencia</a>
@@ -32,116 +32,45 @@
       <div *ngIf="usuarioActual" class="user-session">
         <span class="status-dot" aria-hidden="true"></span>
         <span>{{ usuarioActual.nombre }}</span>
+        <app-button *ngIf="esAdminAutenticado && !vistaAdmin" variant="outline" size="sm" (pressed)="abrirApartadoAdmin()">
+          Panel admin
+        </app-button>
         <app-button variant="text" size="sm" (pressed)="cerrarSesion()">Cerrar sesión</app-button>
       </div>
     </div>
   </header>
 
   <main>
-    <section *ngIf="!usuarioActual" class="travel-home">
-      <div class="travel-search" id="buscar">
-        <div class="search-modes">
-          <span class="mode-selected">Ida y vuelta</span>
-          <span>Ofertas de demostración</span>
-        </div>
-        <form class="flight-search" (ngSubmit)="buscarDesdePortada()">
-          <label class="route-field">
-            <span>Origen</span>
-            <input type="text" [(ngModel)]="busquedaPublica.origen" name="origenPublico" aria-label="Origen" readonly />
-          </label>
-          <span class="route-swap" aria-hidden="true">⇄</span>
-          <label class="route-field">
-            <span>Destino</span>
-            <input type="search" [(ngModel)]="busquedaPublica.destino" name="destinoPublico" placeholder="¿A dónde quieres ir?" aria-label="Destino" />
-          </label>
-          <label class="date-field">
-            <span>Salida</span>
-            <input type="date" [(ngModel)]="busquedaPublica.salida" name="salidaPublica" [max]="busquedaPublica.regreso || null" aria-label="Fecha de salida" />
-          </label>
-          <label class="date-field">
-            <span>Regreso</span>
-            <input type="date" [(ngModel)]="busquedaPublica.regreso" name="regresoPublico" [min]="busquedaPublica.salida || null" aria-label="Fecha de regreso" />
-          </label>
-          <label class="passenger-field">
-            <span>Viajeros</span>
-            <select [(ngModel)]="busquedaPublica.pasajeros" name="pasajerosPublicos">
-              <option [ngValue]="1">1 viajero</option>
-              <option [ngValue]="2">2 viajeros</option>
-              <option [ngValue]="3">3 viajeros</option>
-              <option [ngValue]="4">4 viajeros</option>
-            </select>
-          </label>
-          <button type="submit" class="search-button">Buscar <span aria-hidden="true">→</span></button>
-        </form>
-      </div>
+    <app-admin-panel
+      *ngIf="vistaAdmin"
+      [esAdminAutenticado]="esAdminAutenticado"
+      [usuarioNormalBloqueado]="!!usuarioActual && !esAdminAutenticado"
+      [cargandoLogin]="adminCargandoLogin"
+      [cargandoDatos]="adminCargandoDatos"
+      [errorAdmin]="adminError"
+      [resumen]="adminResumen"
+      [usuarios]="adminUsuarios"
+      [logs]="adminLogs"
+      [reservas]="adminReservas"
+      (loginAdmin)="iniciarSesionAdmin($event)"
+      (cerrarErrorAdmin)="adminError = ''"
+      (recargar)="cargarDatosAdmin()"
+      (volverPortal)="volverAlPortal()"
+      (cambiarEstadoUsuario)="cambiarEstadoUsuarioAdmin($event)"
+    ></app-admin-panel>
 
-      <section class="travel-banner" id="experiencia">
-        <div class="banner-copy">
-          <p class="eyebrow">VIAJA A TU MANERA</p>
-          <h1>Tu próxima aventura<br /><span>empieza aquí.</span></h1>
-          <p>Encuentra vuelos y estadías de demostración. Planea tu viaje con seguridad, desde el primer paso.</p>
-          <a class="banner-button" href="#ofertas">Explorar ofertas <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="banner-art" aria-label="Ilustración de una ruta de viaje">
-          <span class="sun-disc"></span>
-          <span class="mountain mountain-back"></span>
-          <span class="mountain mountain-front"></span>
-          <span class="flight-path">✈</span>
-          <span class="banner-stamp">VIAJA<br />SEGURO</span>
-        </div>
-      </section>
-
-      <div class="demo-notice">
-        <strong>Entorno de demostración</strong>
-        <span>Ofertas, pasajeros, OTP, pagos y respaldos son ficticios. No ingreses documentos ni datos financieros reales.</span>
-      </div>
-
-      <section class="public-offers" id="ofertas">
-        <div class="public-section-heading">
-          <div>
-            <p class="eyebrow">{{ mostrarResultadosPublicos ? 'RESULTADOS DE DEMOSTRACIÓN' : 'IDEAS PARA TU PRÓXIMO VIAJE' }}</p>
-            <h2>{{ mostrarResultadosPublicos ? 'Ofertas que podrían gustarte' : 'Ofertas desde ' + busquedaPublica.origen }}</h2>
-          </div>
-          <app-badge variant="safe">Precios ficticios · USD</app-badge>
-        </div>
-
-        <div class="offer-grid" *ngIf="cargando.ofertas" aria-label="Cargando ofertas">
-          <article *ngFor="let item of [1, 2, 3]" class="skeleton-card" aria-hidden="true">
-            <div class="skeleton skeleton-image"></div>
-            <div class="skeleton-copy">
-              <div class="skeleton skeleton-line short"></div>
-              <div class="skeleton skeleton-line"></div>
-              <div class="skeleton skeleton-line medium"></div>
-            </div>
-          </article>
-        </div>
-
-        <div class="offer-grid" *ngIf="!cargando.ofertas">
-          <app-offer-card
-            *ngFor="let oferta of (mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas)"
-            [oferta]="oferta"
-            actionLabel="Reservar"
-            (seleccionar)="reservarOferta($event)"
-          ></app-offer-card>
-
-          <app-empty-state
-            *ngIf="(mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas).length === 0"
-            icon="search"
-            message="No encontramos ofertas con esos datos."
-            suggestion="Prueba otro destino o rango de fechas."
-          ></app-empty-state>
-        </div>
-
-        <div class="travel-benefits">
-          <article><span>01</span><div><strong>Busca con libertad</strong><small>Explora vuelos y hoteles de prueba.</small></div></article>
-          <article><span>02</span><div><strong>Confirma con seguridad</strong><small>Tu demostración incluye verificación MFA.</small></div></article>
-          <article><span>03</span><div><strong>Todo en un solo lugar</strong><small>Consulta reservas y actividad de cuenta.</small></div></article>
-        </div>
-      </section>
-    </section>
+    <app-portada
+      *ngIf="!vistaAdmin && (!usuarioActual || esAdminAutenticado)"
+      [busquedaPublica]="busquedaPublica"
+      [ofertas]="mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas"
+      [cargandoOfertas]="cargando.ofertas"
+      [mostrarResultados]="mostrarResultadosPublicos"
+      (buscar)="buscarDesdePortada()"
+      (reservar)="reservarOferta($event)"
+    ></app-portada>
 
     <button
-      *ngIf="usuarioActual"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado"
       type="button"
       class="mobile-nav-toggle"
       [attr.aria-expanded]="menuMovilAbierto"
@@ -152,7 +81,7 @@
     </button>
 
     <nav
-      *ngIf="usuarioActual"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado"
       id="portal-tabs"
       class="tabs"
       [class.open]="menuMovilAbierto"
@@ -165,11 +94,10 @@
       <button id="tab-reservas" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'reservas'" [attr.aria-controls]="'panel-reservas'" [attr.tabindex]="pestanaActiva === 'reservas' ? 0 : -1" [class.active]="pestanaActiva === 'reservas'" (click)="activarPestana('reservas')"><span aria-hidden="true">03</span> Mis reservas</button>
       <button id="tab-incidentes" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'incidentes'" [attr.aria-controls]="'panel-incidentes'" [attr.tabindex]="pestanaActiva === 'incidentes' ? 0 : -1" [class.active]="pestanaActiva === 'incidentes'" (click)="activarPestana('incidentes')"><span aria-hidden="true">04</span> Seguridad</button>
       <button id="tab-cuenta" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'cuenta'" [attr.aria-controls]="'panel-cuenta'" [attr.tabindex]="pestanaActiva === 'cuenta' ? 0 : -1" [class.active]="pestanaActiva === 'cuenta'" (click)="activarPestana('cuenta')"><span aria-hidden="true">05</span> Mi cuenta</button>
-      <button id="tab-admin" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'admin'" [attr.aria-controls]="'panel-admin'" [attr.tabindex]="pestanaActiva === 'admin' ? 0 : -1" [class.active]="pestanaActiva === 'admin'" (click)="activarPestana('admin')"><span aria-hidden="true">06</span> Administración</button>
     </nav>
 
     <app-toast
-      *ngIf="error && !authOpen"
+      *ngIf="error && !authOpen && !vistaAdmin"
       variant="error"
       [message]="error"
       closeAriaLabel="Cerrar error"
@@ -514,7 +442,7 @@
     </app-modal>
 
     <app-resumen-tab
-      *ngIf="usuarioActual && pestanaActiva === 'inicio'"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'inicio'"
       [nombreUsuario]="usuarioActual.nombre"
       [reservasProximas]="reservasProximas"
       [pagosPendientes]="pagosPendientes"
@@ -525,7 +453,7 @@
     ></app-resumen-tab>
 
     <app-buscar-viajes-tab
-      *ngIf="usuarioActual && pestanaActiva === 'buscar'"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'buscar'"
       [ofertas]="ofertasFiltradas"
       [cargandoOfertas]="cargando.ofertas"
       [ofertasQueExcedenPrecio]="ofertasQueExcedenPrecio"
@@ -543,7 +471,7 @@
     ></app-buscar-viajes-tab>
 
     <app-mis-reservas-tab
-      *ngIf="usuarioActual && pestanaActiva === 'reservas'"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'reservas'"
       [nuevaReserva]="nuevaReserva"
       [pagoPendiente]="pagoPendiente"
       [codigoOtpPago]="codigoOtpPago"
@@ -566,7 +494,7 @@
     ></app-mis-reservas-tab>
 
     <app-seguridad-tab
-      *ngIf="usuarioActual && pestanaActiva === 'incidentes'"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'incidentes'"
       [logsPaginados]="logsPaginados"
       [totalFiltrados]="logsFiltrados.length"
       [totalEventos]="logs.length"
@@ -591,7 +519,7 @@
     ></app-seguridad-tab>
 
     <app-mi-cuenta-tab
-      *ngIf="usuarioActual && pestanaActiva === 'cuenta'"
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'cuenta'"
       [sesiones]="sesiones"
       [sesionesVisibles]="sesionesVisibles"
       [sesionActualId]="usuarioActual.sesionId || ''"
@@ -603,68 +531,17 @@
       (cerrarOtras)="cerrarOtrasSesiones()"
       (toggleMostrarTodas)="mostrarTodasSesiones = !mostrarTodasSesiones"
     ></app-mi-cuenta-tab>
-
-    <section
-      *ngIf="usuarioActual && pestanaActiva === 'admin'"
-      id="panel-admin"
-      class="admin-section"
-      role="tabpanel"
-      aria-labelledby="tab-admin"
-      tabindex="0"
-    >
-      <app-card variant="panel">
-        <div class="admin-subtabs">
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="adminTabActiva === 'viajes'"
-            [class.active]="adminTabActiva === 'viajes'"
-            (click)="adminTabActiva = 'viajes'"
-          >
-            Viajes
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="adminTabActiva === 'reservas'"
-            [class.active]="adminTabActiva === 'reservas'"
-            (click)="adminTabActiva = 'reservas'"
-          >
-            Reservas de usuarios
-          </button>
-          <button
-            type="button"
-            role="tab"
-            [attr.aria-selected]="adminTabActiva === 'perfil'"
-            [class.active]="adminTabActiva === 'perfil'"
-            (click)="adminTabActiva = 'perfil'"
-          >
-            Mi perfil
-          </button>
-        </div>
-
-        <app-admin-viajes-tab
-          *ngIf="adminTabActiva === 'viajes'"
-          [ofertas]="ofertasAdmin"
-          [cargandoViajes]="cargandoOfertasAdmin"
-          (navegar)="activarPestana($event)"
-        ></app-admin-viajes-tab>
-
-        <app-admin-reservas-tab
-          *ngIf="adminTabActiva === 'reservas'"
-          [reservas]="reservasAdmin"
-          [cargandoReservas]="cargandoReservasAdmin"
-          (navegar)="activarPestana($event)"
-        ></app-admin-reservas-tab>
-
-        <app-admin-perfil-tab
-          *ngIf="adminTabActiva === 'perfil'"
-          [usuarioActual]="usuarioActual"
-          (navegar)="activarPestana($event)"
-        ></app-admin-perfil-tab>
-      </app-card>
-    </section>
   </main>
 
-  <footer>SafeTrip · Proyecto demostrativo · Ofertas, pasajeros, OTP, pagos y respaldos de prueba.</footer>
+  <footer>
+    <span>SafeTrip · Proyecto demostrativo · Ofertas, pasajeros, OTP, pagos y respaldos de prueba.</span>
+    <button
+      *ngIf="!usuarioActual || esAdminAutenticado"
+      type="button"
+      class="footer-admin-link"
+      (click)="abrirApartadoAdmin()"
+    >
+      Apartado administrador
+    </button>
+  </footer>
 </div>
