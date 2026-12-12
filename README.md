@@ -10,7 +10,7 @@ Portal demostrativo para explorar viajes, administrar reservas y probar controle
 
 ## Ejecutar localmente
 
-Para usar las simulaciones, inicia el backend con el perfil `demo`. Este perfil es el predeterminado en desarrollo local; sus secretos de integridad/OTP son valores de demostración, y el OTP se muestra en la respuesta. No uses este perfil con datos reales.
+Para usar las simulaciones, inicia el backend con el perfil `demo`; sus secretos de integridad/OTP son valores de demostración, y el OTP se muestra en la respuesta. No uses este perfil con datos reales. La aplicación usa `prod` si no se especifica un perfil. Configura `SPRING_PROFILES_ACTIVE=demo` solo en desarrollo local.
 
 ```powershell
 Set-Location backend
