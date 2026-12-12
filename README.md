@@ -4,7 +4,8 @@ Portal demostrativo para explorar viajes, administrar reservas y probar controle
 
 ## Requisitos
 
-- Java 21 o superior
+- JDK 21 (el Maven Enforcer rechaza otras versiones de Java)
+- Maven 3.9.6 o superior (o el Maven Wrapper incluido)
 - Node.js y npm
 - MongoDB activo en `localhost:27017`
 
@@ -59,8 +60,8 @@ npm run build
 - `prod`: oculta los OTP y no proporciona valores predeterminados para `SAFETRIP_INTEGRIDAD_SECRETO`, `SAFETRIP_OTP_PEPPER` ni `SAFETRIP_CORS_ORIGENES`. La aplicación debe arrancar con secretos únicos y orígenes frontend explícitos configurados.
 - `application.properties` admite `MONGODB_URI` y `MONGODB_DATABASE`; `SAFETRIP_CORS_ORIGENES` acepta una lista separada por comas.
 - Retención de datos: MongoDB elimina logs de seguridad a los 180 días y sesiones al vencer su expiración absoluta de 12 horas. Los registros de auditoría no deben incluir cédulas completas; almacena solo el identificador de usuario y el motivo necesario.
-- `.env.example` es una plantilla de referencia, no se carga automáticamente. Configura las variables en el entorno del proceso. En producción, el proxy inverso debe eliminar encabezados `Forwarded`/`X-Forwarded-*` recibidos del cliente y establecerlos de forma confiable.
-- El límite de autenticación es de 20 solicitudes por IP cada 60 segundos en `/api/auth/**`.
+- `.env.example` es una plantilla de referencia, no se carga automáticamente. Configura las variables en el entorno del proceso. `server.forward-headers-strategy=framework` solo debe usarse detrás de un proxy inverso conocido que elimine encabezados `Forwarded`/`X-Forwarded-*` del cliente y establezca sus propios valores. No confíes en esos encabezados desde clientes directos.
+- Los límites iniciales por cada 60 segundos son: login 10, MFA 8, recuperación 5 y registro 5 solicitudes por IP. El límite usa una interfaz sustituible por un almacén compartido como Redis; la implementación incluida es local a cada proceso.
 
 Ejemplo de inicio del perfil productivo desde PowerShell, una vez configurados los valores secretos en el entorno:
 

@@ -9,13 +9,14 @@ class AuthRateLimitFilterTests {
 
     @Test
     void limitaVeinteSolicitudesPorIpYReiniciaLaVentanaTrasUnMinuto() {
-        AuthRateLimitFilter filter = new AuthRateLimitFilter();
+        LimiteSolicitudesMemoria limite = new LimiteSolicitudesMemoria();
 
-        for (int i = 0; i < 20; i++) {
-            assertTrue(filter.permitir("192.0.2.1", 1_000));
+        for (int i = 0; i < 5; i++) {
+            assertTrue(limite.permitir("registro", "192.0.2.1", 5, 60_000, 1_000));
         }
-        assertFalse(filter.permitir("192.0.2.1", 1_000));
-        assertTrue(filter.permitir("192.0.2.2", 1_000));
-        assertTrue(filter.permitir("192.0.2.1", 61_000));
+        assertFalse(limite.permitir("registro", "192.0.2.1", 5, 60_000, 1_000));
+        assertTrue(limite.permitir("login", "192.0.2.1", 10, 60_000, 1_000));
+        assertTrue(limite.permitir("registro", "192.0.2.2", 5, 60_000, 1_000));
+        assertTrue(limite.permitir("registro", "192.0.2.1", 5, 60_000, 61_000));
     }
 }
