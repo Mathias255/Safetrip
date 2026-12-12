@@ -25,8 +25,8 @@ public class AdminBootstrap {
     public AdminBootstrap(
             UsuarioRepository usuarioRepository,
             PasswordEncoder passwordEncoder,
-            @Value("${safetrip.admin.email:alexisadmin5678@gmail.com}") String adminEmail,
-            @Value("${safetrip.admin.password:alexis78990}") String adminPassword) {
+            @Value("${safetrip.admin.email}") String adminEmail,
+            @Value("${safetrip.admin.password}") String adminPassword) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.adminEmail = adminEmail.trim().toLowerCase();
@@ -47,7 +47,7 @@ public class AdminBootstrap {
                 admin.setEmail(adminEmail);
                 admin.setPasswordHash(passwordEncoder.encode(adminPassword));
                 admin.setRol("ADMIN");
-                admin.setMfaHabilitado(false);
+                admin.setMfaHabilitado(true);
                 admin.setMetodoMfa("ADMIN_PANEL");
                 admin.setIntentosFallidos(0);
                 admin.setEstadoCuenta("ACTIVA");
@@ -61,8 +61,8 @@ public class AdminBootstrap {
                 admin.setRol("ADMIN");
                 changed = true;
             }
-            if (admin.getPasswordHash() == null || !passwordEncoder.matches(adminPassword, admin.getPasswordHash())) {
-                admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+            if (!admin.isMfaHabilitado()) {
+                admin.setMfaHabilitado(true);
                 changed = true;
             }
             if (changed) {
