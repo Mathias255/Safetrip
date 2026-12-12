@@ -58,6 +58,7 @@ npm run build
 - `demo`: habilita las simulaciones de incidentes y la exposición de OTP. Los valores de respaldo para los secretos solo sirven para desarrollo; se pueden reemplazar con variables de entorno.
 - `prod`: oculta los OTP y no proporciona valores predeterminados para `SAFETRIP_INTEGRIDAD_SECRETO`, `SAFETRIP_OTP_PEPPER` ni `SAFETRIP_CORS_ORIGENES`. La aplicación debe arrancar con secretos únicos y orígenes frontend explícitos configurados.
 - `application.properties` admite `MONGODB_URI` y `MONGODB_DATABASE`; `SAFETRIP_CORS_ORIGENES` acepta una lista separada por comas.
+- Retención de datos: MongoDB elimina logs de seguridad a los 180 días y sesiones al vencer su expiración absoluta de 12 horas. Los registros de auditoría no deben incluir cédulas completas; almacena solo el identificador de usuario y el motivo necesario.
 - `.env.example` es una plantilla de referencia, no se carga automáticamente. Configura las variables en el entorno del proceso. En producción, el proxy inverso debe eliminar encabezados `Forwarded`/`X-Forwarded-*` recibidos del cliente y establecerlos de forma confiable.
 - El límite de autenticación es de 20 solicitudes por IP cada 60 segundos en `/api/auth/**`.
 

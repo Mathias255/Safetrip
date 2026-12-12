@@ -2,6 +2,7 @@ package com.safetrip.backend.model;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.index.Indexed;
 import java.time.Instant;
 
 @Document(collection = "logs_seguridad")
@@ -15,6 +16,7 @@ public class LogSeguridad {
     private String ipOrigen;
     private String dispositivo;
     private String detalle;
+    @Indexed(expireAfter = "4320h")
     private Instant fechaEvento;
 
     public LogSeguridad() {}
