@@ -267,13 +267,41 @@ public class AuthService {
         usuario.setBloqueadaHasta(null);
         usuarioRepository.save(usuario);
 
-        registrarLog("LOGIN_EXITOSO", "BAJA", usuario.getId(), ipOrigen, dispositivo,
-                "Acceso concedido al apartado de administración");
-        SesionSeguraService.SesionCreada sesion = sessionService.crear(usuario.getId(), dispositivo, ipOrigen);
+        usuario.setMfaHabilitado(true);
+        usuarioRepository.save(usuario);
+        invalidarCodigosPendientes(usuario.getId(), "LOGIN_ADMIN");
+        String codigoOtp = generarYGuardarOtp(usuario.getId(), "LOGIN_ADMIN");
+        registrarLog("MFA_GENERADO", "BAJA", usuario.getId(), ipOrigen, dispositivo,
+                "OTP generado para segundo factor administrativo");
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("requiereMfa", true);
+        respuesta.put("usuarioId", usuario.getId());
+        respuesta.put("rol", "ADMIN");
+        respuesta.put("mensaje", "Ingresa el código OTP de administrador.");
+        if (exponerOtp) respuesta.put("codigoOtpSimulado", codigoOtp);
+        return respuesta;
+    }
 
+    public Map<String, Object> verificarMfaAdmin(String usuarioId, String codigoIngresado,
+                                                  String ipOrigen, String dispositivo) {
+        Usuario usuario = usuarioRepository.findById(usuarioId)
+                .orElseThrow(() -> new IllegalArgumentException("Credenciales inválidas."));
+        if (!"ADMIN".equalsIgnoreCase(usuario.getRol())) throw new SecurityException("Acceso denegado.");
+        CodigoMfa otp = codigoMfaRepository
+                .findTopByUsuarioIdAndPropositoAndUsadoFalseOrderByCreadoEnDesc(usuarioId, "LOGIN_ADMIN")
+                .orElseThrow(() -> new IllegalStateException("No hay un código MFA pendiente."));
+        if (otp.getExpiraEn().isBefore(Instant.now())) throw new IllegalStateException("El código OTP ha expirado.");
+        if (!verificarOtp(codigoIngresado, otp.getCodigoHash())) {
+            int intentos = incrementarIntentosOtp(otp).getIntentosFallidos();
+            throw new IllegalArgumentException(intentos >= 3 ? "Código OTP invalidado. Inicia sesión nuevamente." : "Código OTP incorrecto.");
+        }
+        otp.setUsado(true);
+        codigoMfaRepository.save(otp);
+        SesionSeguraService.SesionCreada sesion = sessionService.crear(usuarioId, dispositivo, ipOrigen);
+        registrarLog("LOGIN_EXITOSO", "BAJA", usuarioId, ipOrigen, dispositivo, "Acceso administrativo concedido tras MFA");
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("autenticado", true);
-        respuesta.put("usuarioId", usuario.getId());
+        respuesta.put("usuarioId", usuarioId);
         respuesta.put("nombre", usuario.getNombre());
         respuesta.put("email", usuario.getEmail());
         respuesta.put("rol", "ADMIN");

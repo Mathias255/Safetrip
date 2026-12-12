@@ -82,6 +82,20 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/admin/verificar-mfa")
+    public ResponseEntity<?> verificarMfaAdmin(@RequestBody Map<String, String> body,
+            @RequestHeader(value = "User-Agent", required = false) String dispositivo,
+            HttpServletRequest request) {
+        try {
+            return ResponseEntity.ok(authService.verificarMfaAdmin(body.get("usuarioId"), body.get("codigo"),
+                    request.getRemoteAddr(), dispositivo));
+        } catch (SecurityException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @PostMapping("/verificar-mfa")
     public ResponseEntity<?> verificarMfa(@RequestBody Map<String, String> body,
                                         @RequestHeader(value = "User-Agent", required = false) String dispositivo,

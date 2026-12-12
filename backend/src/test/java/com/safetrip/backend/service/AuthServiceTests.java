@@ -230,7 +230,7 @@ class AuthServiceTests {
     }
 
     @Test
-    void adminIngresaPorSuApartadoConRolAdmin() {
+    void loginAdminContrasenaCorrectaExigeOtpYNoDevuelveToken() {
         Usuario admin = new Usuario();
         admin.setId("admin-1");
         admin.setNombre("Alexis Administrador");
@@ -241,17 +241,12 @@ class AuthServiceTests {
         when(usuarioRepository.findByEmail("alexisadmin5678@gmail.com")).thenReturn(Optional.of(admin));
         when(passwordEncoder.matches("alexis78990", "hash-admin")).thenReturn(true);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        var sesionObj = new com.safetrip.backend.model.SesionSegura();
-        sesionObj.setId("ses-admin-1");
-        sesionObj.setExpiraEn(Instant.now().plusSeconds(3600));
-        when(sessionService.crear("admin-1", "test", "ip"))
-                .thenReturn(new SesionSeguraService.SesionCreada("token-admin-xyz", sesionObj));
-
         var resultado = service.iniciarSesionAdmin("alexisadmin5678@gmail.com", "alexis78990", "ip", "test");
 
-        assertEquals(true, resultado.get("autenticado"));
+        assertEquals(true, resultado.get("requiereMfa"));
         assertEquals("ADMIN", resultado.get("rol"));
-        assertEquals("token-admin-xyz", resultado.get("token"));
+        assertFalse(resultado.containsKey("token"));
+        verify(codigoMfaRepository).save(any(CodigoMfa.class));
     }
 
     private Usuario usuarioParaLogin() {

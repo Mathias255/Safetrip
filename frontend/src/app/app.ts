@@ -111,6 +111,7 @@ export class App implements OnDestroy {
   adminCargandoLogin = false;
   adminCargandoDatos = false;
   adminError = '';
+  adminUsuarioMfaPendiente = '';
   adminResumen: AdminResumenDto | null = null;
   adminUsuarios: AdminUsuarioDto[] = [];
   adminLogs: LogSeguridadDto[] = [];
@@ -269,6 +270,12 @@ export class App implements OnDestroy {
       }))
       .subscribe({
         next: res => {
+          if (res.requiereMfa) {
+            this.adminUsuarioMfaPendiente = res.usuarioId;
+            this.mensaje = res.codigoOtpSimulado ? `Código de demostración: ${res.codigoOtpSimulado}` : res.mensaje;
+            this.cdr.markForCheck();
+            return;
+          }
           this.api.setSessionToken(res.token);
           this.usuarioActual = res;
           this.vistaAdmin = true;
@@ -282,6 +289,23 @@ export class App implements OnDestroy {
           this.cdr.markForCheck();
         }
       });
+  }
+
+  verificarMfaAdmin(datos: { usuarioId: string; codigo: string }): void {
+    this.adminCargandoLogin = true;
+    this.api.verificarMfaAdmin(datos.usuarioId, datos.codigo).pipe(finalize(() => {
+      this.adminCargandoLogin = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: res => {
+        this.adminUsuarioMfaPendiente = '';
+        this.api.setSessionToken(res.token);
+        this.usuarioActual = res;
+        this.vistaAdmin = true;
+        this.cargarDatosAdmin();
+      },
+      error: err => { this.adminError = err?.error?.error || 'No se pudo verificar el código.'; }
+    });
   }
 
   cargarDatosAdmin(): void {

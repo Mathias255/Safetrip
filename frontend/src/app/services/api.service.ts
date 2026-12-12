@@ -31,6 +31,10 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/auth/admin/login`, { email, password });
   }
 
+  verificarMfaAdmin(usuarioId: string, codigo: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/auth/admin/verificar-mfa`, { usuarioId, codigo });
+  }
+
   verificarMfa(usuarioId: string, codigo: string): Observable<any> {
     return this.http.post(`${this.baseUrl}/auth/verificar-mfa`, { usuarioId, codigo });
   }

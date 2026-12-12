@@ -83,7 +83,7 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
             (dismissed)="cerrarErrorAdmin.emit()"
           ></app-toast>
 
-          <form class="admin-form" (ngSubmit)="submitLogin()">
+          <form *ngIf="!usuarioMfaPendiente" class="admin-form" (ngSubmit)="submitLogin()">
             <app-form-field
               label="Correo de administrador"
               forId="admin-email"
@@ -138,6 +138,15 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
               {{ cargandoLogin ? 'Verificando…' : 'Ingresar al panel admin' }}
               <span *ngIf="!cargandoLogin" aria-hidden="true">→</span>
             </app-button>
+          </form>
+
+          <form *ngIf="usuarioMfaPendiente" class="admin-form" (ngSubmit)="submitMfa()">
+            <p class="muted">Ingresa el código de seis dígitos enviado para verificar el acceso.</p>
+            <app-form-field label="Código MFA" forId="admin-mfa-code">
+              <input id="admin-mfa-code" class="st-input" [(ngModel)]="codigoMfa" name="adminMfaCode"
+                inputmode="numeric" autocomplete="one-time-code" maxlength="6" required />
+            </app-form-field>
+            <app-button type="submit" variant="primary" [fullWidth]="true" [loading]="cargandoLogin">Verificar código</app-button>
           </form>
 
           <div class="admin-back-link">
@@ -369,12 +378,14 @@ export class AdminPanelComponent {
   @Input() cargandoLogin = false;
   @Input() cargandoDatos = false;
   @Input() errorAdmin = '';
+  @Input() usuarioMfaPendiente = '';
   @Input() resumen: AdminResumenDto | null = null;
   @Input() usuarios: AdminUsuarioDto[] = [];
   @Input() logs: LogSeguridadDto[] = [];
   @Input() reservas: ReservaDto[] = [];
 
   @Output() loginAdmin = new EventEmitter<{ email: string; password: string }>();
+  @Output() verificarMfaAdmin = new EventEmitter<{ usuarioId: string; codigo: string }>();
   @Output() cerrarErrorAdmin = new EventEmitter<void>();
   @Output() recargar = new EventEmitter<void>();
   @Output() volverPortal = new EventEmitter<void>();
@@ -382,6 +393,7 @@ export class AdminPanelComponent {
 
   email = '';
   password = '';
+  codigoMfa = '';
   mostrarPassword = false;
   submitted = false;
   subTab: AdminSubTab = 'usuarios';
@@ -425,5 +437,11 @@ export class AdminPanelComponent {
     this.submitted = true;
     if (!this.email.trim() || !this.password) return;
     this.loginAdmin.emit({ email: this.email.trim(), password: this.password });
+  }
+
+  submitMfa(): void {
+    if (this.usuarioMfaPendiente && /^\d{6}$/.test(this.codigoMfa)) {
+      this.verificarMfaAdmin.emit({ usuarioId: this.usuarioMfaPendiente, codigo: this.codigoMfa });
+    }
   }
 }

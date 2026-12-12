@@ -53,6 +53,8 @@
       [logs]="adminLogs"
       [reservas]="adminReservas"
       (loginAdmin)="iniciarSesionAdmin($event)"
+        [usuarioMfaPendiente]="adminUsuarioMfaPendiente"
+        (verificarMfaAdmin)="verificarMfaAdmin($event)"
       (cerrarErrorAdmin)="adminError = ''"
       (recargar)="cargarDatosAdmin()"
       (volverPortal)="volverAlPortal()"
