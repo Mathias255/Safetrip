@@ -1,6 +1,6 @@
 package com.safetrip.backend.controller;
 
-import com.safetrip.backend.model.LogSeguridad;
+import com.safetrip.backend.dto.LogSeguridadResponse;
 import com.safetrip.backend.repository.LogSeguridadRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -21,7 +21,8 @@ public class LogController {
     }
 
     @GetMapping
-    public ResponseEntity<List<LogSeguridad>> listar(Authentication authentication) {
-        return ResponseEntity.ok(logRepository.findByUsuarioIdOrderByFechaEventoDesc(authentication.getName()));
+    public ResponseEntity<List<LogSeguridadResponse>> listar(Authentication authentication) {
+        return ResponseEntity.ok(logRepository.findByUsuarioIdOrderByFechaEventoDesc(authentication.getName())
+                .stream().map(LogSeguridadResponse::desde).toList());
     }
 }

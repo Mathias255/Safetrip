@@ -1,6 +1,7 @@
 package com.safetrip.backend.controller;
 
 import com.safetrip.backend.dto.ReservaRequest;
+import com.safetrip.backend.dto.ReservaResponse;
 import com.safetrip.backend.model.Reserva;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,13 +28,13 @@ public class ReservaController {
         if (!authentication.getName().equals(usuarioId)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
         }
-        return ResponseEntity.ok(reservaService.listarPorUsuario(authentication.getName()));
+        return ResponseEntity.ok(reservaService.listarPorUsuario(authentication.getName()).stream().map(ReservaResponse::desde).toList());
     }
 
     @GetMapping("/{reservaId}")
     public ResponseEntity<?> detalle(@PathVariable String reservaId, Authentication authentication) {
         try {
-            return ResponseEntity.ok(reservaService.buscarPorUsuario(reservaId, authentication.getName()));
+            return ResponseEntity.ok(ReservaResponse.desde(reservaService.buscarPorUsuario(reservaId, authentication.getName())));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         }
@@ -46,6 +47,7 @@ public class ReservaController {
         try {
             Map<String, Object> creada = reservaService.crearReserva(
                     authentication.getName(), reserva, request.getRemoteAddr(), dispositivo);
+            creada.put("reserva", ReservaResponse.desde((Reserva) creada.get("reserva")));
             return ResponseEntity.status(HttpStatus.CREATED).body(creada);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
@@ -61,7 +63,7 @@ public class ReservaController {
         try {
             Reserva reserva = reservaService.confirmarPago(
                     reservaId, authentication.getName(), body.get("codigo"), request.getRemoteAddr(), dispositivo);
-            return ResponseEntity.ok(reserva);
+            return ResponseEntity.ok(ReservaResponse.desde(reserva));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
@@ -74,8 +76,8 @@ public class ReservaController {
             @RequestHeader(value = "User-Agent", required = false) String dispositivo,
             HttpServletRequest request) {
         try {
-            return ResponseEntity.ok(reservaService.cancelarReserva(
-                    reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo));
+            return ResponseEntity.ok(ReservaResponse.desde(reservaService.cancelarReserva(
+                    reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo)));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {

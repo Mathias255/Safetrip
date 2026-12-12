@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 @SpringBootTest(properties = {
 		"safetrip.integridad.secreto=test-integridad-key",
@@ -53,5 +54,19 @@ class BackendApplicationTests {
 	void rutasAdminRequierenAutenticacion() throws Exception {
 		mockMvc.perform(get("/api/admin/resumen"))
 				.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void dtoDeReservaNoExponeHashesNiSnapshot() throws Exception {
+		com.safetrip.backend.model.Reserva reserva = new com.safetrip.backend.model.Reserva();
+		reserva.setId("reserva-1");
+		reserva.setHashIntegridad("hash-interno");
+		reserva.setHashRespaldo("hash-respaldo");
+		reserva.setSnapshotRespaldo(java.util.Map.of("dato", "interno"));
+		String json = new tools.jackson.databind.ObjectMapper().writeValueAsString(
+				com.safetrip.backend.dto.ReservaResponse.desde(reserva));
+		assertFalse(json.contains("hashIntegridad"));
+		assertFalse(json.contains("hashRespaldo"));
+		assertFalse(json.contains("snapshotRespaldo"));
 	}
 }

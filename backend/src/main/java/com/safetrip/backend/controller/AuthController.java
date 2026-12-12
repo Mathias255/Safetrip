@@ -2,6 +2,7 @@ package com.safetrip.backend.controller;
 
 import com.safetrip.backend.config.AdminBootstrap;
 import com.safetrip.backend.model.Usuario;
+import com.safetrip.backend.dto.UsuarioResponse;
 import com.safetrip.backend.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -34,8 +35,7 @@ public class AuthController {
                     request.getRemoteAddr(),
                     dispositivo
             );
-            usuario.setPasswordHash(null); // Nunca devolver el hash de contraseña
-            return ResponseEntity.status(HttpStatus.CREATED).body(usuario);
+            return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.desde(usuario));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

@@ -3,6 +3,8 @@ package com.safetrip.backend.controller;
 import com.safetrip.backend.model.LogSeguridad;
 import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.model.Usuario;
+import com.safetrip.backend.dto.ReservaResponse;
+import com.safetrip.backend.dto.LogSeguridadResponse;
 import com.safetrip.backend.repository.LogSeguridadRepository;
 import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.SesionSeguraRepository;
@@ -92,7 +94,10 @@ public class AdminController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No puedes bloquear otro administrador."));
         }
 
-        String nuevoEstado = "ACTIVA".equalsIgnoreCase(body.get("estado")) ? "ACTIVA" : "BLOQUEADA_ADMIN";
+        String nuevoEstado = body.get("estado");
+        if (!"ACTIVA".equals(nuevoEstado) && !"BLOQUEADA_ADMIN".equals(nuevoEstado)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Estado de cuenta no válido."));
+        }
         usuario.setEstadoCuenta(nuevoEstado);
         usuario.setIntentosFallidos(0);
         usuario.setBloqueadaHasta(null);
@@ -107,12 +112,12 @@ public class AdminController {
     }
 
     @GetMapping("/reservas")
-    public List<Reserva> listarTodasReservas() {
-        return reservaRepository.findAll();
+    public List<ReservaResponse> listarTodasReservas() {
+        return reservaRepository.findAll().stream().map(ReservaResponse::desde).toList();
     }
 
     @GetMapping("/logs")
-    public List<LogSeguridad> listarTodosLogs() {
-        return logRepository.findAllByOrderByFechaEventoDesc();
+    public List<LogSeguridadResponse> listarTodosLogs() {
+        return logRepository.findAllByOrderByFechaEventoDesc().stream().map(LogSeguridadResponse::desde).toList();
     }
 }
