@@ -19,6 +19,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -84,7 +85,12 @@ public class AuthService {
         usuario.setUltimoCambioClave(Instant.now());
         usuario.setCreadoEn(Instant.now());
 
-        Usuario guardado = usuarioRepository.save(usuario);
+        Usuario guardado;
+        try {
+            guardado = usuarioRepository.save(usuario);
+        } catch (DuplicateKeyException e) {
+            throw new IllegalArgumentException("No se pudo completar el registro.");
+        }
         registrarLog("REGISTRO_USUARIO", "BAJA", guardado.getId(), ipOrigen, dispositivo,
                 "Cuenta creada con MFA activo");
         return guardado;
@@ -194,8 +200,7 @@ public class AuthService {
                     : "Código OTP incorrecto. Intentos: " + intentos + "/3");
         }
 
-        codigoMfa.setUsado(true);
-        codigoMfaRepository.save(codigoMfa);
+        if (!consumirOtp(codigoMfa)) throw new IllegalStateException("El código OTP ya fue utilizado.");
 
         registrarLog("LOGIN_EXITOSO", "BAJA", usuarioId, ipOrigen, dispositivo, "Acceso concedido tras validación MFA");
         SesionSeguraService.SesionCreada sesion = sessionService.crear(usuarioId, dispositivo, ipOrigen);
@@ -295,8 +300,7 @@ public class AuthService {
             int intentos = incrementarIntentosOtp(otp).getIntentosFallidos();
             throw new IllegalArgumentException(intentos >= 3 ? "Código OTP invalidado. Inicia sesión nuevamente." : "Código OTP incorrecto.");
         }
-        otp.setUsado(true);
-        codigoMfaRepository.save(otp);
+        if (!consumirOtp(otp)) throw new IllegalStateException("El código OTP ya fue utilizado.");
         SesionSeguraService.SesionCreada sesion = sessionService.crear(usuarioId, dispositivo, ipOrigen);
         registrarLog("LOGIN_EXITOSO", "BAJA", usuarioId, ipOrigen, dispositivo, "Acceso administrativo concedido tras MFA");
         Map<String, Object> respuesta = new HashMap<>();
@@ -351,8 +355,7 @@ public class AuthService {
                     : "Código incorrecto. Intentos: " + intentos + "/3");
         }
 
-        codigoMfa.setUsado(true);
-        codigoMfaRepository.save(codigoMfa);
+        if (!consumirOtp(codigoMfa)) throw new IllegalStateException("El código OTP ya fue utilizado.");
         usuario.setPasswordHash(passwordEncoder.encode(nuevaPassword));
         usuario.setUltimoCambioClave(Instant.now());
         usuario.setIntentosFallidos(0);
@@ -388,6 +391,17 @@ public class AuthService {
         byte[] esperado = HmacSha256.calcular(otpPepper, codigoIngresado).getBytes(StandardCharsets.US_ASCII);
         byte[] almacenado = codigoHash.getBytes(StandardCharsets.US_ASCII);
         return MessageDigest.isEqual(esperado, almacenado);
+    }
+
+    public boolean consumirOtp(CodigoMfa otp) {
+        if (otp.getId() == null) return false;
+        Query pendiente = Query.query(Criteria.where("_id").is(otp.getId())
+                .and("usado").is(false).and("expiraEn").gt(Instant.now()));
+        CodigoMfa consumido = mongoTemplate.findAndModify(pendiente,
+                new Update().set("usado", true), FindAndModifyOptions.options().returnNew(true), CodigoMfa.class);
+        if (consumido == null) return false;
+        otp.setUsado(true);
+        return true;
     }
 
     public CodigoMfa incrementarIntentosOtp(CodigoMfa codigo) {

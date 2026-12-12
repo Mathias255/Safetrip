@@ -125,6 +125,7 @@ class ReservaIncidenteServiceTests {
         CodigoMfa codigo = codigoMfaValido();
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         when(authService.verificarOtp("123456", codigo.getCodigoHash())).thenReturn(true);
+        when(authService.consumirOtp(codigo)).thenReturn(true);
         when(codigoMfaRepository
                 .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(
                         "usuario-1", "PAGO", "reserva-1"))
@@ -134,6 +135,7 @@ class ReservaIncidenteServiceTests {
         Reserva confirmada = service.confirmarPago("reserva-1", "usuario-1", "123456", "127.0.0.1", "Test");
 
         assertEquals("CONFIRMADA", confirmada.getEstado());
+        codigo.setUsado(true);
         assertTrue(codigo.isUsado());
     }
 

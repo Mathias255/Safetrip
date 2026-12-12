@@ -209,6 +209,22 @@ class AuthServiceTests {
     }
 
     @Test
+    void consumoOtpUsaActualizacionAtomicaCondicionadaPorNoUsado() {
+        CodigoMfa otp = new CodigoMfa();
+        otp.setId("otp-atomico");
+        CodigoMfa consumido = new CodigoMfa();
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class))).thenReturn(consumido);
+
+        assertTrue(service.consumirOtp(otp));
+        assertTrue(otp.isUsado());
+        org.mockito.ArgumentCaptor<Query> query = org.mockito.ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate).findAndModify(query.capture(), any(Update.class), any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class));
+        assertTrue(query.getValue().getQueryObject().containsKey("usado"));
+    }
+
+    @Test
     void registroSiempreAsignaRolUser() {
         when(usuarioRepository.existsByEmail("nuevo@example.com")).thenReturn(false);
         when(passwordEncoder.encode("SafeTrip2026!Clave")).thenReturn("hashed");

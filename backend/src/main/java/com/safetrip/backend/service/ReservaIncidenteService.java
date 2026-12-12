@@ -139,8 +139,7 @@ public class ReservaIncidenteService {
                     : "Código OTP incorrecto. Intentos: " + intentos + "/3");
         }
 
-        codigoMfa.setUsado(true);
-        codigoMfaRepository.save(codigoMfa);
+        if (!authService.consumirOtp(codigoMfa)) throw new IllegalStateException("El código OTP ya fue utilizado.");
         reserva.setEstado("CONFIRMADA");
         actualizarEstadoRespaldo(reserva, "CONFIRMADA", true);
         reserva.setActualizadoEn(Instant.now());
