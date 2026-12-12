@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.Base64;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class ReservaIncidenteService {
@@ -72,7 +74,7 @@ public class ReservaIncidenteService {
 
         Reserva reserva = new Reserva();
         reserva.setId(null);
-        reserva.setCodigoReserva("ST-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        reserva.setCodigoReserva("ST-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
         reserva.setUsuarioId(usuarioId);
         reserva.setDestino(oferta.destino());
         reserva.setTipoServicio(oferta.tipoServicio());
@@ -84,8 +86,6 @@ public class ReservaIncidenteService {
         reserva.setEstado("PENDIENTE_PAGO");
         reserva.setActualizadoEn(Instant.now());
         reserva.setRespaldoCreadoEn(Instant.now());
-        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
-
         Map<String, Object> backup = new HashMap<>();
         backup.put("destino", reserva.getDestino());
         backup.put("tipoServicio", reserva.getTipoServicio());
@@ -97,8 +97,13 @@ public class ReservaIncidenteService {
         backup.put("estado", reserva.getEstado());
         backup.put("pagoConfirmado", false);
         reserva.setSnapshotRespaldo(backup);
+        reserva.setHashRespaldo(calcularHashRespaldo(reserva));
+        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
 
         Reserva guardada = reservaRepository.save(reserva);
+        guardada.setHashRespaldo(calcularHashRespaldo(guardada));
+        guardada.setHashIntegridad(calcularHashIntegridad(guardada));
+        guardada = reservaRepository.save(guardada);
         String codigoOtp = authService.generarYGuardarOtp(guardada.getUsuarioId(), "PAGO", guardada.getId());
         authService.registrarLog("RESERVA_PENDIENTE_PAGO", "BAJA", reserva.getUsuarioId(), ipOrigen, dispositivo,
                 "Reserva " + reserva.getCodigoReserva() + " pendiente de aprobación MFA del pago");
@@ -140,6 +145,7 @@ public class ReservaIncidenteService {
         actualizarEstadoRespaldo(reserva, "CONFIRMADA", true);
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        reserva.setHashRespaldo(calcularHashRespaldo(reserva));
         Reserva confirmada = reservaRepository.save(reserva);
         authService.registrarLog("PAGO_APROBADO_MFA", "BAJA", reserva.getUsuarioId(), ipOrigen, dispositivo,
                 "Pago aprobado con MFA para la reserva " + reserva.getCodigoReserva());
@@ -164,6 +170,7 @@ public class ReservaIncidenteService {
                         && Boolean.TRUE.equals(reserva.getSnapshotRespaldo().get("pagoConfirmado")));
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        reserva.setHashRespaldo(calcularHashRespaldo(reserva));
         codigoMfaRepository
                 .findTopByUsuarioIdAndPropositoAndRecursoIdAndUsadoFalseOrderByCreadoEnDesc(usuarioId, "PAGO", reservaId)
                 .ifPresent(codigo -> {
@@ -181,7 +188,9 @@ public class ReservaIncidenteService {
                 .orElseThrow(() -> new IllegalArgumentException("Reserva no encontrada."));
         verificarPropietario(reserva, usuarioId);
         String hashActual = calcularHashIntegridad(reserva);
-        return hashActual.equals(reserva.getHashIntegridad());
+        return hashActual.equals(reserva.getHashIntegridad())
+                && reserva.getSnapshotRespaldo() != null
+                && calcularHashRespaldo(reserva).equals(reserva.getHashRespaldo());
     }
 
     public Usuario simularPhishing(String usuarioId, String ipOrigen, String dispositivo) {
@@ -223,6 +232,9 @@ public class ReservaIncidenteService {
         if (backup == null || backup.isEmpty()) {
             throw new IllegalStateException("No existe respaldo limpio para esta reserva.");
         }
+        if (reserva.getHashRespaldo() == null || !calcularHashRespaldo(reserva).equals(reserva.getHashRespaldo())) {
+            throw new IllegalStateException("El respaldo no superó la verificación de integridad.");
+        }
 
         reserva.setDestino((String) backup.get("destino"));
         reserva.setTipoServicio((String) backup.get("tipoServicio"));
@@ -249,6 +261,7 @@ public class ReservaIncidenteService {
         }
         reserva.setActualizadoEn(Instant.now());
         reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+        reserva.setHashRespaldo(calcularHashRespaldo(reserva));
         Reserva restaurada = reservaRepository.save(reserva);
 
         authService.registrarLog("RESTAURACION_RESPALDO", "ALTA", reserva.getUsuarioId(), ipOrigen, dispositivo,
@@ -257,17 +270,30 @@ public class ReservaIncidenteService {
     }
 
     public String calcularHashIntegridad(Reserva r) {
-        String datos;
-        if (r.getTipoServicio() == null && r.getProveedor() == null && r.getFechaSalida() == null
-                && r.getFechaRegreso() == null && r.getPasajeros() == null) {
-            datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|" + r.getMonto();
-        } else {
-            datos = r.getCodigoReserva() + "|" + r.getUsuarioId() + "|" + r.getDestino() + "|"
-                    + r.getTipoServicio() + "|" + r.getProveedor() + "|" + r.getFechaSalida() + "|"
-                    + r.getFechaRegreso() + "|" + r.getPasajeros() + "|" + r.getMonto();
-        }
-        return HmacSha256.calcular(integridadSecreto, datos);
+        Map<String, Object> snapshot = r.getSnapshotRespaldo();
+        return HmacSha256.calcular(integridadSecreto, canonico(List.of(
+                valor(r.getId()), valor(r.getCodigoReserva()), valor(r.getUsuarioId()), valor(r.getDestino()),
+                valor(r.getTipoServicio()), valor(r.getProveedor()), valor(r.getFechaSalida()),
+                valor(r.getFechaRegreso()), valor(r.getPasajeros()), valor(r.getMonto()), valor(r.getEstado()),
+                String.valueOf(snapshot != null && Boolean.TRUE.equals(snapshot.get("pagoConfirmado"))))));
     }
+
+    public String calcularHashRespaldo(Reserva r) {
+        Map<String, Object> s = r.getSnapshotRespaldo();
+        if (s == null) return HmacSha256.calcular(integridadSecreto, "snapshot-null-v1");
+        return HmacSha256.calcular(integridadSecreto, canonico(List.of(
+                valor(r.getId()), valor(r.getCodigoReserva()), valor(r.getUsuarioId()), valor(s.get("destino")),
+                valor(s.get("tipoServicio")), valor(s.get("proveedor")), valor(s.get("fechaSalida")),
+                valor(s.get("fechaRegreso")), valor(s.get("pasajeros")), valor(s.get("monto")),
+                valor(s.get("estado")), String.valueOf(Boolean.TRUE.equals(s.get("pagoConfirmado"))))));
+    }
+
+    private String canonico(List<String> campos) {
+        return "v1." + campos.stream().map(c -> Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(c.getBytes(StandardCharsets.UTF_8))).collect(java.util.stream.Collectors.joining("."));
+    }
+
+    private String valor(Object valor) { return valor == null ? "<null>" : String.valueOf(valor); }
 
     private void verificarPropietario(Reserva reserva, String usuarioId) {
         if (!Objects.equals(reserva.getUsuarioId(), usuarioId)) {

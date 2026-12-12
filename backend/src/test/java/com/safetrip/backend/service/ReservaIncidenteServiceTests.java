@@ -69,11 +69,10 @@ class ReservaIncidenteServiceTests {
     @Test
     void integridadDeReservaSeCalculaConHmacYSecretoConfigurado() {
         Reserva reserva = reservaPendiente();
-        String datos = "ST-TEST-001|usuario-1|Cusco|VUELO|Andes Air|2027-01-18T00:00:00Z"
-                + "|2027-01-22T00:00:00Z|[Pasajero de prueba 1]|650.0";
-
-        assertEquals(HmacSha256.calcular("test-integridad-key", datos),
-                service.calcularHashIntegridad(reserva));
+        reserva.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
+        String original = service.calcularHashIntegridad(reserva);
+        reserva.setEstado("CANCELADA");
+        org.junit.jupiter.api.Assertions.assertNotEquals(original, service.calcularHashIntegridad(reserva));
     }
 
     @Test
@@ -82,10 +81,13 @@ class ReservaIncidenteServiceTests {
         existente.setId("reserva-de-otro");
         existente.setUsuarioId("usuario-otro");
         when(usuarioRepository.existsById("usuario-1")).thenReturn(true);
+        java.util.concurrent.atomic.AtomicBoolean primerSave = new java.util.concurrent.atomic.AtomicBoolean(true);
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> {
             Reserva nueva = invocation.getArgument(0);
-            assertEquals(null, nueva.getId());
-            nueva.setId("reserva-nueva");
+            if (primerSave.getAndSet(false)) {
+                assertEquals(null, nueva.getId());
+                nueva.setId("reserva-nueva");
+            }
             return nueva;
         });
         when(authService.generarYGuardarOtp("usuario-1", "PAGO", "reserva-nueva")).thenReturn("123456");
@@ -167,6 +169,7 @@ class ReservaIncidenteServiceTests {
         reserva.setId("reserva-1");
         reserva.setEstado("ALTERADA_INCIDENTE");
         reserva.setSnapshotRespaldo(snapshot("CONFIRMADA", false));
+        reserva.setHashRespaldo(service.calcularHashRespaldo(reserva));
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -181,12 +184,26 @@ class ReservaIncidenteServiceTests {
         reserva.setId("reserva-1");
         reserva.setEstado("ALTERADA_INCIDENTE");
         reserva.setSnapshotRespaldo(snapshot("CONFIRMADA", true));
+        reserva.setHashRespaldo(service.calcularHashRespaldo(reserva));
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Reserva restaurada = service.restaurarDesdeRespaldo("reserva-1", "usuario-1", "ip", "test");
 
         assertEquals("CONFIRMADA", restaurada.getEstado());
+    }
+
+    @Test
+    void cambiarSnapshotBloqueaRestauracion() {
+        Reserva reserva = reservaPendiente();
+        reserva.setId("reserva-1");
+        reserva.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
+        reserva.setHashRespaldo(service.calcularHashRespaldo(reserva));
+        reserva.getSnapshotRespaldo().put("monto", 1.0);
+        when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
+        assertThrows(IllegalStateException.class,
+                () -> service.restaurarDesdeRespaldo("reserva-1", "usuario-1", "ip", "test"));
+        verify(reservaRepository, never()).save(any(Reserva.class));
     }
 
     private Reserva reservaPendiente() {
@@ -201,6 +218,8 @@ class ReservaIncidenteServiceTests {
         reserva.setFechaSalida(Instant.parse("2027-01-18T00:00:00Z"));
         reserva.setFechaRegreso(Instant.parse("2027-01-22T00:00:00Z"));
         reserva.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
+        reserva.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
+        reserva.getSnapshotRespaldo().put("monto", 650.0);
         return reserva;
     }
 

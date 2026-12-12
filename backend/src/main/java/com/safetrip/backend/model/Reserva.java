@@ -22,6 +22,7 @@ public class Reserva {
     private double monto;
     private String estado;
     private String hashIntegridad;
+    private String hashRespaldo;
     private Map<String, Object> snapshotRespaldo;
     private Instant respaldoCreadoEn;
     private Instant actualizadoEn;
@@ -63,6 +64,9 @@ public class Reserva {
 
     public String getHashIntegridad() { return hashIntegridad; }
     public void setHashIntegridad(String hashIntegridad) { this.hashIntegridad = hashIntegridad; }
+
+    public String getHashRespaldo() { return hashRespaldo; }
+    public void setHashRespaldo(String hashRespaldo) { this.hashRespaldo = hashRespaldo; }
 
     public Map<String, Object> getSnapshotRespaldo() { return snapshotRespaldo; }
     public void setSnapshotRespaldo(Map<String, Object> snapshotRespaldo) { this.snapshotRespaldo = snapshotRespaldo; }
