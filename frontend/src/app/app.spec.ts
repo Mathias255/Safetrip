@@ -12,7 +12,7 @@ describe('App', () => {
         provide: ApiService,
         useValue: {
           listarOfertas: () => of([]),
-          listarLogs: () => of([]),
+          listarLogs: () => of({ content: [] }),
           listarReservas: () => of([]),
         },
       }],
@@ -181,18 +181,18 @@ describe('App', () => {
       autenticado: true,
       usuarioId: 'admin-1',
       nombre: 'Alexis Administrador',
-      email: 'alexisadmin5678@gmail.com',
+      email: 'admin-test@example.invalid',
       rol: 'ADMIN',
       token: 'admin-token'
     });
     api.adminResumen = () => of({ totalUsuarios: 3, totalReservas: 2, alertasCriticas: 1, alertasAltas: 1, sesionesActivas: 2 });
     api.adminListarUsuarios = () => of([]);
-    api.adminListarLogs = () => of([]);
+    api.adminListarLogs = () => of({ content: [] });
     api.adminListarReservas = () => of([]);
     api.setSessionToken = vi.fn();
     api.registrarActividad = () => of({ estado: 'ACTIVA' });
 
-    app.iniciarSesionAdmin({ email: 'alexisadmin5678@gmail.com', password: 'secret' });
+    app.iniciarSesionAdmin({ email: 'admin-test@example.invalid', password: 'fake-test-password' });
     fixture.detectChanges();
 
     expect(app.esAdminAutenticado).toBe(true);

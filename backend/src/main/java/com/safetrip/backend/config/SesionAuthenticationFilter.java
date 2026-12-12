@@ -71,7 +71,8 @@ public class SesionAuthenticationFilter extends OncePerRequestFilter {
 
     private void rechazarNoAutorizado(HttpServletResponse response) throws IOException {
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setContentType("application/json");
+        response.setContentType("application/json;charset=UTF-8");
+        response.setCharacterEncoding("UTF-8");
         response.getWriter().write("{\"error\":\"Sesión inválida o vencida. Inicia sesión nuevamente.\"}");
     }
 }

@@ -57,7 +57,8 @@ class ReservaIncidenteServiceTests {
 
         Reserva creada = (Reserva) resultado.get("reserva");
         assertEquals("PENDIENTE_PAGO", creada.getEstado());
-        assertEquals(430, creada.getMonto());
+        assertTrue(creada.getCodigoReserva().replace("-", "").length() >= 12);
+        assertEquals(new java.math.BigDecimal("430.00"), creada.getMonto());
         assertEquals("PENDIENTE_PAGO", creada.getSnapshotRespaldo().get("estado"));
         assertEquals(false, creada.getSnapshotRespaldo().get("pagoConfirmado"));
         org.junit.jupiter.api.Assertions.assertFalse(resultado.containsKey("codigoOtpSimulado"));
@@ -116,6 +117,24 @@ class ReservaIncidenteServiceTests {
         assertEquals("usuario-1", creada.getUsuarioId());
         assertEquals("usuario-otro", existente.getUsuarioId());
         verify(reservaRepository, never()).findById("reserva-de-otro");
+    }
+
+    @Test
+    void reintentaCuandoElIndiceUnicoRechazaCodigoDeReserva() {
+        when(usuarioRepository.existsById("usuario-1")).thenReturn(true);
+        java.util.concurrent.atomic.AtomicInteger guardados = new java.util.concurrent.atomic.AtomicInteger();
+        when(reservaRepository.save(any(Reserva.class))).thenAnswer(invocation -> {
+            if (guardados.incrementAndGet() == 1) throw new org.springframework.dao.DuplicateKeyException("duplicate key");
+            Reserva r = invocation.getArgument(0);
+            r.setId("reserva-reintento");
+            return r;
+        });
+        when(authService.generarYGuardarOtp("usuario-1", "PAGO", "reserva-reintento")).thenReturn("123456");
+
+        Reserva creada = (Reserva) service.crearReserva("usuario-1", solicitudReserva(), "ip", "test").get("reserva");
+
+        assertTrue(creada.getCodigoReserva().length() >= 12);
+        org.mockito.Mockito.verify(reservaRepository, org.mockito.Mockito.times(3)).save(any(Reserva.class));
     }
 
     @Test
@@ -201,11 +220,52 @@ class ReservaIncidenteServiceTests {
         reserva.setId("reserva-1");
         reserva.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
         reserva.setHashRespaldo(service.calcularHashRespaldo(reserva));
-        reserva.getSnapshotRespaldo().put("monto", 1.0);
+        Map<String, Object> snapshotAlterado = reserva.getSnapshotRespaldo();
+        snapshotAlterado.put("monto", new java.math.BigDecimal("1.00"));
+        reserva.setSnapshotRespaldo(snapshotAlterado);
         when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
         assertThrows(IllegalStateException.class,
                 () -> service.restaurarDesdeRespaldo("reserva-1", "usuario-1", "ip", "test"));
         verify(reservaRepository, never()).save(any(Reserva.class));
+    }
+
+    @Test
+    void verificarIntegridadDetectaCambiosEnMontoPasajerosDestinoYEstado() {
+        Reserva reserva = reservaPendiente();
+        reserva.setId("reserva-1");
+        reserva.setHashRespaldo(service.calcularHashRespaldo(reserva));
+        reserva.setHashIntegridad(service.calcularHashIntegridad(reserva));
+        when(reservaRepository.findById("reserva-1")).thenReturn(Optional.of(reserva));
+        assertTrue(service.verificarIntegridad("reserva-1", "usuario-1"));
+
+        reserva.setMonto(new java.math.BigDecimal("651.00"));
+        org.junit.jupiter.api.Assertions.assertFalse(service.verificarIntegridad("reserva-1", "usuario-1"));
+        reserva.setMonto(new java.math.BigDecimal("650.00"));
+        reserva.setPasajeros(java.util.List.of("Pasajero alterado"));
+        org.junit.jupiter.api.Assertions.assertFalse(service.verificarIntegridad("reserva-1", "usuario-1"));
+        reserva.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
+        reserva.setDestino("Destino alterado");
+        org.junit.jupiter.api.Assertions.assertFalse(service.verificarIntegridad("reserva-1", "usuario-1"));
+        reserva.setDestino("Cusco");
+        reserva.setEstado("CANCELADA");
+        org.junit.jupiter.api.Assertions.assertFalse(service.verificarIntegridad("reserva-1", "usuario-1"));
+    }
+
+    @Test
+    void usuarioNoPuedeOperarReservasDeOtroUsuario() {
+        Reserva ajena = reservaPendiente();
+        ajena.setId("reserva-ajena");
+        ajena.setUsuarioId("usuario-otro");
+        ajena.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
+        ajena.setHashRespaldo(service.calcularHashRespaldo(ajena));
+        when(reservaRepository.findById("reserva-ajena")).thenReturn(Optional.of(ajena));
+        assertThrows(IllegalArgumentException.class, () -> service.buscarPorUsuario("reserva-ajena", "usuario-1"));
+        assertThrows(IllegalArgumentException.class, () -> service.confirmarPago("reserva-ajena", "usuario-1", "123456", "ip", "test"));
+        assertThrows(IllegalArgumentException.class, () -> service.cancelarReserva("reserva-ajena", "usuario-1", "ip", "test"));
+        assertThrows(IllegalArgumentException.class, () -> service.restaurarDesdeRespaldo("reserva-ajena", "usuario-1", "ip", "test"));
+        assertThrows(IllegalArgumentException.class, () -> service.verificarIntegridad("reserva-ajena", "usuario-1"));
+        assertThrows(IllegalArgumentException.class, () -> service.simularRansomware("reserva-ajena", "usuario-1", "ip", "test"));
+        verify(reservaRepository, org.mockito.Mockito.never()).save(any(Reserva.class));
     }
 
     private Reserva reservaPendiente() {
@@ -213,15 +273,16 @@ class ReservaIncidenteServiceTests {
         reserva.setCodigoReserva("ST-TEST-001");
         reserva.setUsuarioId("usuario-1");
         reserva.setDestino("Cusco");
-        reserva.setMonto(650);
+        reserva.setMonto(new java.math.BigDecimal("650.00"));
         reserva.setEstado("PENDIENTE_PAGO");
         reserva.setTipoServicio("VUELO");
         reserva.setProveedor("Andes Air");
         reserva.setFechaSalida(Instant.parse("2027-01-18T00:00:00Z"));
         reserva.setFechaRegreso(Instant.parse("2027-01-22T00:00:00Z"));
         reserva.setPasajeros(java.util.List.of("Pasajero de prueba 1"));
-        reserva.setSnapshotRespaldo(snapshot("PENDIENTE_PAGO", false));
-        reserva.getSnapshotRespaldo().put("monto", 650.0);
+        Map<String, Object> backup = snapshot("PENDIENTE_PAGO", false);
+        backup.put("monto", new java.math.BigDecimal("650.00"));
+        reserva.setSnapshotRespaldo(backup);
         return reserva;
     }
 
@@ -245,7 +306,7 @@ class ReservaIncidenteServiceTests {
         snapshot.put("fechaSalida", "2027-01-18T00:00:00Z");
         snapshot.put("fechaRegreso", "2027-01-22T00:00:00Z");
         snapshot.put("pasajeros", java.util.List.of("Pasajero de prueba 1"));
-        snapshot.put("monto", 430.0);
+        snapshot.put("monto", new java.math.BigDecimal("430.00"));
         snapshot.put("estado", estado);
         snapshot.put("pagoConfirmado", pagoConfirmado);
         return snapshot;

@@ -36,6 +36,32 @@ class SesionSeguraServiceTests {
 
         assertNotEquals(creada.token(), creada.sesion().getTokenHash());
         assertTrue(creada.token().length() >= 40);
+        assertEquals(12 * 60 * 60, creada.sesion().getExpiraEn().getEpochSecond()
+                - creada.sesion().getCreadoEn().getEpochSecond());
+    }
+
+    @Test
+    void cierreIndividualRevocaSesion() {
+        SesionSegura sesion = sesionValida(10);
+        when(repository.findByTokenHashAndRevocadaFalse(anyString())).thenReturn(Optional.of(sesion));
+        when(repository.save(any(SesionSegura.class))).thenAnswer(call -> call.getArgument(0));
+        service.cerrar("token-de-prueba");
+        assertTrue(sesion.isRevocada());
+        verify(repository).save(sesion);
+    }
+
+    @Test
+    void cerrarOtrasSesionesConservaLaActualYRevocaElResto() {
+        when(repository.save(any(SesionSegura.class))).thenAnswer(call -> call.getArgument(0));
+        var actual = service.crear("usuario-1", "Actual", "127.0.0.1");
+        SesionSegura otra = sesionValida(20);
+        otra.setTokenHash("hash-de-otra-sesion");
+        when(repository.findByUsuarioIdAndRevocadaFalse("usuario-1")).thenReturn(List.of(actual.sesion(), otra));
+
+        service.cerrarOtras("usuario-1", actual.token());
+
+        assertFalse(actual.sesion().isRevocada());
+        assertTrue(otra.isRevocada());
     }
 
     @Test
@@ -99,6 +125,21 @@ class SesionSeguraServiceTests {
         assertEquals(false, sesiones.get(0).get("activa"));
         assertFalse(sesion.isRevocada());
         verify(repository, never()).save(any(SesionSegura.class));
+    }
+
+    @Test
+    void clasificaTodoElRangoPrivado172DieciseisADiecisiete() {
+        for (String ip : List.of("172.16.0.1", "172.20.10.5", "172.31.255.254")) {
+            SesionSegura sesion = sesionValida(10);
+            sesion.setIpOrigen(ip);
+            when(repository.findByUsuarioIdOrderByCreadoEnDesc("usuario-1")).thenReturn(List.of(sesion));
+            assertEquals("Red local (demostración)", service.listar("usuario-1").get(0).get("ubicacionAproximada"));
+        }
+        SesionSegura publica = sesionValida(10);
+        publica.setIpOrigen("172.32.0.1");
+        when(repository.findByUsuarioIdOrderByCreadoEnDesc("usuario-1")).thenReturn(List.of(publica));
+        assertEquals("No disponible sin servicio de geolocalización",
+                service.listar("usuario-1").get(0).get("ubicacionAproximada"));
     }
 
     private SesionSegura sesionValida(long segundosInactiva) {

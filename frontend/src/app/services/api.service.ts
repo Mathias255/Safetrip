@@ -83,8 +83,8 @@ export class ApiService {
     return this.http.post(`${this.baseUrl}/incidentes/ransomware/${reservaId}/restaurar`, {}, this.opcionesAutorizadas());
   }
 
-  listarLogs(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/logs`, this.opcionesAutorizadas());
+  listarLogs(page = 0, size = 50): Observable<{ content: any[] }> {
+    return this.http.get<{ content: any[] }>(`${this.baseUrl}/logs?page=${page}&size=${size}`, this.opcionesAutorizadas());
   }
 
   listarSesiones(): Observable<any[]> {
@@ -119,8 +119,8 @@ export class ApiService {
     return this.http.get<any[]>(`${this.baseUrl}/admin/reservas`, this.opcionesAutorizadas());
   }
 
-  adminListarLogs(): Observable<any[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/admin/logs`, this.opcionesAutorizadas());
+  adminListarLogs(page = 0, size = 50): Observable<{ content: any[] }> {
+    return this.http.get<{ content: any[] }>(`${this.baseUrl}/admin/logs?page=${page}&size=${size}`, this.opcionesAutorizadas());
   }
 
   private opcionesAutorizadas(): { headers: HttpHeaders } {

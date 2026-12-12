@@ -2,15 +2,18 @@ package com.safetrip.backend.model;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.index.Indexed;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.math.BigDecimal;
 
 @Document(collection = "reservas")
 public class Reserva {
 
     @Id
     private String id;
+    @Indexed(unique = true)
     private String codigoReserva;
     private String usuarioId;
     private String destino;
@@ -19,7 +22,7 @@ public class Reserva {
     private Instant fechaSalida;
     private Instant fechaRegreso;
     private List<String> pasajeros;
-    private double monto;
+    private BigDecimal monto;
     private String estado;
     private String hashIntegridad;
     private String hashRespaldo;
@@ -53,11 +56,11 @@ public class Reserva {
     public Instant getFechaRegreso() { return fechaRegreso; }
     public void setFechaRegreso(Instant fechaRegreso) { this.fechaRegreso = fechaRegreso; }
 
-    public List<String> getPasajeros() { return pasajeros; }
-    public void setPasajeros(List<String> pasajeros) { this.pasajeros = pasajeros; }
+    public List<String> getPasajeros() { return pasajeros == null ? null : List.copyOf(pasajeros); }
+    public void setPasajeros(List<String> pasajeros) { this.pasajeros = pasajeros == null ? null : List.copyOf(pasajeros); }
 
-    public double getMonto() { return monto; }
-    public void setMonto(double monto) { this.monto = monto; }
+    public BigDecimal getMonto() { return monto; }
+    public void setMonto(BigDecimal monto) { this.monto = monto; }
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
@@ -68,8 +71,16 @@ public class Reserva {
     public String getHashRespaldo() { return hashRespaldo; }
     public void setHashRespaldo(String hashRespaldo) { this.hashRespaldo = hashRespaldo; }
 
-    public Map<String, Object> getSnapshotRespaldo() { return snapshotRespaldo; }
-    public void setSnapshotRespaldo(Map<String, Object> snapshotRespaldo) { this.snapshotRespaldo = snapshotRespaldo; }
+    public Map<String, Object> getSnapshotRespaldo() { return copiarSnapshot(snapshotRespaldo); }
+    public void setSnapshotRespaldo(Map<String, Object> snapshotRespaldo) { this.snapshotRespaldo = copiarSnapshot(snapshotRespaldo); }
+
+    private Map<String, Object> copiarSnapshot(Map<String, Object> snapshot) {
+        if (snapshot == null) return null;
+        var copia = new java.util.HashMap<String, Object>(snapshot);
+        Object pasajerosSnapshot = copia.get("pasajeros");
+        if (pasajerosSnapshot instanceof List<?> lista) copia.put("pasajeros", List.copyOf(lista));
+        return copia;
+    }
 
     public Instant getRespaldoCreadoEn() { return respaldoCreadoEn; }
     public void setRespaldoCreadoEn(Instant respaldoCreadoEn) { this.respaldoCreadoEn = respaldoCreadoEn; }

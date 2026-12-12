@@ -325,7 +325,7 @@ export class App implements OnDestroy {
         next: data => {
           this.adminResumen = data.resumen;
           this.adminUsuarios = data.usuarios;
-          this.adminLogs = data.logs;
+          this.adminLogs = data.logs.content;
           this.adminReservas = data.reservas;
           this.cdr.markForCheck();
         },
@@ -1102,7 +1102,7 @@ export class App implements OnDestroy {
       }))
       .subscribe({
         next: data => {
-          this.logs = data;
+          this.logs = data.content;
           this.reiniciarPaginaLog();
           this.cdr.markForCheck();
         },

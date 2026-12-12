@@ -34,7 +34,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (!limiteService.permitir(operacion, request.getRemoteAddr(), maximo, VENTANA_MS, System.currentTimeMillis())) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
-            response.setContentType("application/json");
+            response.setContentType("application/json;charset=UTF-8");
+            response.setCharacterEncoding("UTF-8");
             response.getWriter().write("{\"error\":\"Demasiadas solicitudes. Intenta de nuevo más tarde.\"}");
             return;
         }

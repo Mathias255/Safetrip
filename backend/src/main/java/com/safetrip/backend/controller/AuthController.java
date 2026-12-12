@@ -37,7 +37,7 @@ public class AuthController {
             );
             return ResponseEntity.status(HttpStatus.CREATED).body(UsuarioResponse.desde(usuario));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo completar el registro."));
         }
     }
 
@@ -54,9 +54,9 @@ public class AuthController {
             );
             return ResponseEntity.ok(resultado);
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Credenciales inválidas."));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", "Acceso temporalmente bloqueado."));
         }
     }
 
@@ -74,11 +74,11 @@ public class AuthController {
             );
             return ResponseEntity.ok(resultado);
         } catch (SecurityException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Credenciales inválidas."));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.LOCKED).body(Map.of("error", "Acceso temporalmente bloqueado."));
         }
     }
 
@@ -92,7 +92,7 @@ public class AuthController {
         } catch (SecurityException e) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "Acceso denegado."));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo verificar el código MFA."));
         }
     }
 
@@ -109,7 +109,7 @@ public class AuthController {
             );
             return ResponseEntity.ok(resultado);
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo restablecer la contraseña."));
         }
     }
 
@@ -127,7 +127,7 @@ public class AuthController {
                     request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(Map.of("mensaje", "Contraseña actualizada. Inicia sesión nuevamente."));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo restablecer la contraseña."));
         }
     }
 }

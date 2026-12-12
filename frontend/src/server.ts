@@ -6,6 +6,7 @@ import {
 } from '@angular/ssr/node';
 import express from 'express';
 import { join } from 'node:path';
+import { aplicarCabecerasSeguras, esArchivoConHash } from './server-security';
 
 const browserDistFolder = join(import.meta.dirname, '../browser');
 
@@ -13,13 +14,7 @@ const app = express();
 const angularApp = new AngularNodeAppEngine();
 
 app.use((_req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('X-Frame-Options', 'DENY');
-  if (process.env['NODE_ENV'] === 'production') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
+  aplicarCabecerasSeguras(res, process.env['NODE_ENV'] === 'production');
   next();
 });
 
@@ -41,7 +36,7 @@ app.use((_req, res, next) => {
 app.use(
   express.static(browserDistFolder, {
     setHeaders: (res, filePath) => {
-      const hashedAsset = /[.-][a-f0-9]{8,}[.-]/i.test(filePath);
+      const hashedAsset = esArchivoConHash(filePath);
       res.setHeader('Cache-Control', hashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache');
     },
     index: false,

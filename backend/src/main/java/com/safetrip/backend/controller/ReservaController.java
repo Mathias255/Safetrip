@@ -36,7 +36,7 @@ public class ReservaController {
         try {
             return ResponseEntity.ok(ReservaResponse.desde(reservaService.buscarPorUsuario(reservaId, authentication.getName())));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo acceder a la reserva."));
         }
     }
 
@@ -50,7 +50,7 @@ public class ReservaController {
             creada.put("reserva", ReservaResponse.desde((Reserva) creada.get("reserva")));
             return ResponseEntity.status(HttpStatus.CREATED).body(creada);
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo crear la reserva."));
         }
     }
 
@@ -65,9 +65,9 @@ public class ReservaController {
                     reservaId, authentication.getName(), body.get("codigo"), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(ReservaResponse.desde(reserva));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo confirmar el pago."));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "No se pudo confirmar el pago."));
         }
     }
 
@@ -79,9 +79,9 @@ public class ReservaController {
             return ResponseEntity.ok(ReservaResponse.desde(reservaService.cancelarReserva(
                     reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo)));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo cancelar la reserva."));
         } catch (IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "No se pudo cancelar la reserva."));
         }
     }
 
@@ -95,7 +95,7 @@ public class ReservaController {
                     "estado", integra ? "INTEGRA_SHA256" : "ALTERADA_O_COMPROMETIDA"
             ));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo verificar la integridad."));
         }
     }
 }

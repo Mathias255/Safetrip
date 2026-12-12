@@ -30,6 +30,10 @@ import static org.mockito.Mockito.when;
 
 class AuthServiceTests {
 
+    private static final String EMAIL_ADMIN_PRUEBA = "admin-test@example.invalid";
+    private static final String CLAVE_ADMIN_PRUEBA = "FakeAdminTest2026!";
+    private static final String CLAVE_USUARIO_PRUEBA = "FakeUserTest2026!";
+
     private final UsuarioRepository usuarioRepository = mock(UsuarioRepository.class);
     private final CodigoMfaRepository codigoMfaRepository = mock(CodigoMfaRepository.class);
     private final LogSeguridadRepository logRepository = mock(LogSeguridadRepository.class);
@@ -171,7 +175,7 @@ class AuthServiceTests {
         when(usuarioRepository.existsByEmail("ana@example.com")).thenReturn(true);
 
         var error = assertThrows(IllegalArgumentException.class,
-                () -> service.registrar("Ana", "ana@example.com", "SafeTrip2026!Clave", "ip", "test"));
+                () -> service.registrar("Ana", "ana@example.com", CLAVE_USUARIO_PRUEBA, "ip", "test"));
 
         assertEquals("No se pudo completar el registro.", error.getMessage());
     }
@@ -225,12 +229,57 @@ class AuthServiceTests {
     }
 
     @Test
+    void otpReutilizadoNoSeConsumeUnaSegundaVez() {
+        CodigoMfa otp = new CodigoMfa();
+        otp.setId("otp-reutilizado");
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class))).thenReturn(null);
+        assertFalse(service.consumirOtp(otp));
+        assertFalse(otp.isUsado());
+    }
+
+    @Test
+    void consumoConcurrenteDelMismoOtpSoloPermiteUnaPeticion() throws Exception {
+        CodigoMfa otp = new CodigoMfa();
+        otp.setId("otp-concurrente");
+        java.util.concurrent.atomic.AtomicBoolean pendiente = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(mongoTemplate.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                org.mockito.ArgumentMatchers.eq(CodigoMfa.class))).thenAnswer(call ->
+                pendiente.compareAndSet(true, false) ? new CodigoMfa() : null);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var inicio = new java.util.concurrent.CountDownLatch(1);
+            var uno = pool.submit(() -> { inicio.await(); return service.consumirOtp(otp); });
+            var dos = pool.submit(() -> { inicio.await(); return service.consumirOtp(otp); });
+            inicio.countDown();
+            assertEquals(1, (uno.get() ? 1 : 0) + (dos.get() ? 1 : 0));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void otpExpiradoNoSeUsaParaMfa() {
+        Usuario usuario = usuarioParaLogin();
+        when(usuarioRepository.findById("usuario-1")).thenReturn(Optional.of(usuario));
+        CodigoMfa otp = new CodigoMfa();
+        otp.setId("otp-expirado");
+        otp.setExpiraEn(Instant.now().minusSeconds(1));
+        when(codigoMfaRepository.findTopByUsuarioIdAndPropositoAndUsadoFalseOrderByCreadoEnDesc("usuario-1", "LOGIN"))
+                .thenReturn(Optional.of(otp));
+        assertThrows(IllegalStateException.class,
+                () -> service.verificarMfa("usuario-1", "123456", "ip", "test"));
+        verify(sessionService, org.mockito.Mockito.never()).crear(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
     void registroSiempreAsignaRolUser() {
         when(usuarioRepository.existsByEmail("nuevo@example.com")).thenReturn(false);
-        when(passwordEncoder.encode("SafeTrip2026!Clave")).thenReturn("hashed");
+        when(passwordEncoder.encode(CLAVE_USUARIO_PRUEBA)).thenReturn("hashed");
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Usuario guardado = service.registrar("Nuevo", "nuevo@example.com", "SafeTrip2026!Clave", "ip", "test");
+        Usuario guardado = service.registrar("Nuevo", "nuevo@example.com", CLAVE_USUARIO_PRUEBA, "ip", "test");
 
         assertEquals("USER", guardado.getRol());
     }
@@ -250,14 +299,14 @@ class AuthServiceTests {
         Usuario admin = new Usuario();
         admin.setId("admin-1");
         admin.setNombre("Alexis Administrador");
-        admin.setEmail("alexisadmin5678@gmail.com");
+        admin.setEmail(EMAIL_ADMIN_PRUEBA);
         admin.setPasswordHash("hash-admin");
         admin.setRol("ADMIN");
         admin.setEstadoCuenta("ACTIVA");
-        when(usuarioRepository.findByEmail("alexisadmin5678@gmail.com")).thenReturn(Optional.of(admin));
-        when(passwordEncoder.matches("alexis78990", "hash-admin")).thenReturn(true);
+        when(usuarioRepository.findByEmail(EMAIL_ADMIN_PRUEBA)).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches(CLAVE_ADMIN_PRUEBA, "hash-admin")).thenReturn(true);
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        var resultado = service.iniciarSesionAdmin("alexisadmin5678@gmail.com", "alexis78990", "ip", "test");
+        var resultado = service.iniciarSesionAdmin(EMAIL_ADMIN_PRUEBA, CLAVE_ADMIN_PRUEBA, "ip", "test");
 
         assertEquals(true, resultado.get("requiereMfa"));
         assertEquals("ADMIN", resultado.get("rol"));

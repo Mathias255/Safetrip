@@ -49,8 +49,8 @@ public class ReservaRequest {
     public LocalDate getFechaRegreso() { return fechaRegreso; }
     public void setFechaRegreso(LocalDate fechaRegreso) { this.fechaRegreso = fechaRegreso; }
 
-    public List<String> getPasajeros() { return pasajeros; }
-    public void setPasajeros(List<String> pasajeros) { this.pasajeros = pasajeros; }
+    public List<String> getPasajeros() { return pasajeros == null ? null : List.copyOf(pasajeros); }
+    public void setPasajeros(List<String> pasajeros) { this.pasajeros = pasajeros == null ? null : List.copyOf(pasajeros); }
 
     public String getOfertaId() { return ofertaId; }
     public void setOfertaId(String ofertaId) { this.ofertaId = ofertaId; }

@@ -36,7 +36,7 @@ public class IncidenteLogController {
             return ResponseEntity.ok(Map.of("mensaje", "Incidente de phishing simulado. Cuenta bloqueada.",
                     "usuario", Map.of("id", u.getId(), "estadoCuenta", u.getEstadoCuenta())));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", "No se pudo simular el incidente."));
         }
     }
 
@@ -49,7 +49,7 @@ public class IncidenteLogController {
                     reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(Map.of("mensaje", "Simulación de ransomware ejecutada sobre la reserva.", "reserva", ReservaResponse.desde(r)));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo procesar la reserva."));
         }
     }
 
@@ -62,7 +62,7 @@ public class IncidenteLogController {
                     reservaId, authentication.getName(), request.getRemoteAddr(), dispositivo);
             return ResponseEntity.ok(Map.of("mensaje", "Reserva restaurada desde respaldo limpio.", "reserva", ReservaResponse.desde(r)));
         } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "No se pudo restaurar la reserva."));
         }
     }
 

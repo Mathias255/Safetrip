@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 @RestController
 @RequestMapping("/api/admin")
@@ -117,7 +119,9 @@ public class AdminController {
     }
 
     @GetMapping("/logs")
-    public List<LogSeguridadResponse> listarTodosLogs() {
-        return logRepository.findAllByOrderByFechaEventoDesc().stream().map(LogSeguridadResponse::desde).toList();
+    public Page<LogSeguridadResponse> listarTodosLogs(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
+        if (page < 0 || size < 1 || size > 50) throw new IllegalArgumentException("Parámetros de paginación no válidos.");
+        return logRepository.findAll(PageRequest.of(page, size)).map(LogSeguridadResponse::desde);
     }
 }

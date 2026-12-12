@@ -124,8 +124,17 @@ public class SesionSeguraService {
     }
 
     private boolean esIpLocal(String ip) {
-        return ip == null || ip.equals("127.0.0.1") || ip.equals("::1") || ip.startsWith("192.168.")
-                || ip.startsWith("10.") || ip.startsWith("172.16.");
+        if (ip == null || ip.equals("::1") || ip.startsWith("127.") || ip.startsWith("10.")
+                || ip.startsWith("192.168.") || ip.startsWith("169.254.")
+                || ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:")) return true;
+        String[] octetos = ip.split("\\.");
+        if (octetos.length != 4 || !"172".equals(octetos[0])) return false;
+        try {
+            int segundo = Integer.parseInt(octetos[1]);
+            return segundo >= 16 && segundo <= 31;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     private String limitar(String valor, int maximo) {

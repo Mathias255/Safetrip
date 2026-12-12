@@ -10,6 +10,7 @@ import com.safetrip.backend.repository.UsuarioRepository;
 import com.safetrip.backend.security.HmacSha256;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -74,7 +75,6 @@ public class ReservaIncidenteService {
 
         Reserva reserva = new Reserva();
         reserva.setId(null);
-        reserva.setCodigoReserva("ST-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
         reserva.setUsuarioId(usuarioId);
         reserva.setDestino(oferta.destino());
         reserva.setTipoServicio(oferta.tipoServicio());
@@ -97,10 +97,19 @@ public class ReservaIncidenteService {
         backup.put("estado", reserva.getEstado());
         backup.put("pagoConfirmado", false);
         reserva.setSnapshotRespaldo(backup);
-        reserva.setHashRespaldo(calcularHashRespaldo(reserva));
-        reserva.setHashIntegridad(calcularHashIntegridad(reserva));
-
-        Reserva guardada = reservaRepository.save(reserva);
+        Reserva guardada = null;
+        for (int intento = 0; intento < 3; intento++) {
+            reserva.setCodigoReserva("ST-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase());
+            reserva.setHashRespaldo(calcularHashRespaldo(reserva));
+            reserva.setHashIntegridad(calcularHashIntegridad(reserva));
+            try {
+                guardada = reservaRepository.save(reserva);
+                break;
+            } catch (DuplicateKeyException e) {
+                if (intento == 2) throw new IllegalStateException("No se pudo generar un código de reserva único.");
+            }
+        }
+        if (guardada == null) throw new IllegalStateException("No se pudo guardar la reserva.");
         guardada.setHashRespaldo(calcularHashRespaldo(guardada));
         guardada.setHashIntegridad(calcularHashIntegridad(guardada));
         guardada = reservaRepository.save(guardada);
@@ -211,7 +220,7 @@ public class ReservaIncidenteService {
         verificarPropietario(reserva, usuarioId);
 
         reserva.setDestino("CIFRADO_POR_RANSOMWARE_###");
-        reserva.setMonto(99999.0);
+        reserva.setMonto(new java.math.BigDecimal("99999.00"));
         reserva.setEstado("ALTERADA_INCIDENTE");
         reserva.setActualizadoEn(Instant.now());
         // No se actualiza hashIntegridad a propósito para evidenciar la ruptura de integridad
@@ -248,7 +257,10 @@ public class ReservaIncidenteService {
         if (pasajeros instanceof List<?> lista) {
             reserva.setPasajeros(lista.stream().map(String::valueOf).toList());
         }
-        reserva.setMonto(((Number) backup.get("monto")).doubleValue());
+        Object montoSnapshot = backup.get("monto");
+        if (!(montoSnapshot instanceof Number)) throw new IllegalStateException("El monto del respaldo no es válido.");
+        reserva.setMonto(montoSnapshot instanceof java.math.BigDecimal decimal
+                ? decimal : new java.math.BigDecimal(montoSnapshot.toString()));
         String estadoRespaldo = (String) backup.get("estado");
         boolean pagoConfirmado = Boolean.TRUE.equals(backup.get("pagoConfirmado"));
         if ("CANCELADA".equals(estadoRespaldo)) {
@@ -273,7 +285,7 @@ public class ReservaIncidenteService {
         return HmacSha256.calcular(integridadSecreto, canonico(List.of(
                 valor(r.getId()), valor(r.getCodigoReserva()), valor(r.getUsuarioId()), valor(r.getDestino()),
                 valor(r.getTipoServicio()), valor(r.getProveedor()), valor(r.getFechaSalida()),
-                valor(r.getFechaRegreso()), valor(r.getPasajeros()), valor(r.getMonto()), valor(r.getEstado()),
+                valor(r.getFechaRegreso()), pasajerosCanonicos(r.getPasajeros()), montoCanonico(r.getMonto()), valor(r.getEstado()),
                 String.valueOf(snapshot != null && Boolean.TRUE.equals(snapshot.get("pagoConfirmado"))))));
     }
 
@@ -283,13 +295,26 @@ public class ReservaIncidenteService {
         return HmacSha256.calcular(integridadSecreto, canonico(List.of(
                 valor(r.getId()), valor(r.getCodigoReserva()), valor(r.getUsuarioId()), valor(s.get("destino")),
                 valor(s.get("tipoServicio")), valor(s.get("proveedor")), valor(s.get("fechaSalida")),
-                valor(s.get("fechaRegreso")), valor(s.get("pasajeros")), valor(s.get("monto")),
+                valor(s.get("fechaRegreso")), pasajerosCanonicos(s.get("pasajeros")), montoCanonico(s.get("monto")),
                 valor(s.get("estado")), String.valueOf(Boolean.TRUE.equals(s.get("pagoConfirmado"))))));
     }
 
     private String canonico(List<String> campos) {
         return "v1." + campos.stream().map(c -> Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(c.getBytes(StandardCharsets.UTF_8))).collect(java.util.stream.Collectors.joining("."));
+    }
+
+    private String pasajerosCanonicos(Object pasajeros) {
+        if (!(pasajeros instanceof List<?> lista)) return valor(pasajeros);
+        return lista.size() + ":" + lista.stream().map(this::valor)
+                .map(c -> Base64.getUrlEncoder().withoutPadding().encodeToString(c.getBytes(StandardCharsets.UTF_8)))
+                .collect(java.util.stream.Collectors.joining("."));
+    }
+
+    private String montoCanonico(Object monto) {
+        if (monto instanceof java.math.BigDecimal decimal) return decimal.stripTrailingZeros().toPlainString();
+        if (monto instanceof org.bson.types.Decimal128 decimal128) return decimal128.bigDecimalValue().stripTrailingZeros().toPlainString();
+        return valor(monto);
     }
 
     private String valor(Object valor) { return valor == null ? "<null>" : String.valueOf(valor); }
@@ -305,6 +330,7 @@ public class ReservaIncidenteService {
         if (backup != null) {
             backup.put("estado", estado);
             backup.put("pagoConfirmado", pagoConfirmado);
+            reserva.setSnapshotRespaldo(backup);
         }
     }
 }
