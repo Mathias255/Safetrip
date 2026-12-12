@@ -2,6 +2,10 @@ package com.safetrip.backend.service;
 
 import com.safetrip.backend.model.SesionSegura;
 import com.safetrip.backend.repository.SesionSeguraRepository;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -22,10 +26,12 @@ public class SesionSeguraService {
     private static final long HORAS_MAXIMAS = 12;
 
     private final SesionSeguraRepository repository;
+    private final MongoTemplate mongoTemplate;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public SesionSeguraService(SesionSeguraRepository repository) {
+    public SesionSeguraService(SesionSeguraRepository repository, MongoTemplate mongoTemplate) {
         this.repository = repository;
+        this.mongoTemplate = mongoTemplate;
     }
 
     public SesionCreada crear(String usuarioId, String dispositivo, String ipOrigen) {
@@ -54,14 +60,19 @@ public class SesionSeguraService {
         SesionSegura sesion = encontrada.get();
         Instant ahora = Instant.now();
         if (!estaActiva(sesion, ahora)) {
+            mongoTemplate.updateFirst(Query.query(Criteria.where("_id").is(sesion.getId())
+                    .and("revocada").is(false)), new Update().set("revocada", true), SesionSegura.class);
             sesion.setRevocada(true);
-            repository.save(sesion);
             return Optional.empty();
         }
 
         if (sesion.getUltimoAccesoEn().plus(1, ChronoUnit.MINUTES).isBefore(ahora)) {
+            var resultado = mongoTemplate.updateFirst(Query.query(Criteria.where("_id").is(sesion.getId())
+                            .and("revocada").is(false).and("expiraEn").gt(ahora)
+                            .and("ultimoAccesoEn").gt(ahora.minus(MINUTOS_INACTIVIDAD, ChronoUnit.MINUTES))),
+                    new Update().set("ultimoAccesoEn", ahora), SesionSegura.class);
+            if (resultado.getMatchedCount() == 0) return Optional.empty();
             sesion.setUltimoAccesoEn(ahora);
-            repository.save(sesion);
         }
         return Optional.of(sesion);
     }

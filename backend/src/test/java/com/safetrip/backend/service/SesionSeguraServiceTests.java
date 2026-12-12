@@ -2,6 +2,8 @@ package com.safetrip.backend.service;
 
 import com.safetrip.backend.model.SesionSegura;
 import com.safetrip.backend.repository.SesionSeguraRepository;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import com.mongodb.client.result.UpdateResult;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -18,11 +20,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 class SesionSeguraServiceTests {
 
     private final SesionSeguraRepository repository = mock(SesionSeguraRepository.class);
-    private final SesionSeguraService service = new SesionSeguraService(repository);
+    private final MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+    private final SesionSeguraService service = new SesionSeguraService(repository, mongoTemplate);
 
     @Test
     void persisteSoloElHashDelTokenDeSesion() {
@@ -49,7 +53,7 @@ class SesionSeguraServiceTests {
 
         assertFalse(service.autenticar("token-de-prueba").isPresent());
         assertTrue(sesion.isRevocada());
-        verify(repository).save(sesion);
+        verify(mongoTemplate).updateFirst(any(), any(), org.mockito.ArgumentMatchers.eq(SesionSegura.class));
     }
 
     @Test
@@ -67,11 +71,22 @@ class SesionSeguraServiceTests {
         SesionSegura sesion = sesionValida(61);
         Instant ultimoAccesoAnterior = sesion.getUltimoAccesoEn();
         when(repository.findByTokenHashAndRevocadaFalse(anyString())).thenReturn(Optional.of(sesion));
+        when(mongoTemplate.updateFirst(any(), any(), org.mockito.ArgumentMatchers.eq(SesionSegura.class)))
+                .thenReturn(UpdateResult.acknowledged(1, 1L, null));
 
         assertTrue(service.autenticar("token-de-prueba").isPresent());
 
         assertNotEquals(ultimoAccesoAnterior, sesion.getUltimoAccesoEn());
-        verify(repository).save(sesion);
+        verify(mongoTemplate).updateFirst(any(), any(), org.mockito.ArgumentMatchers.eq(SesionSegura.class));
+    }
+
+    @Test
+    void revocacionConcurrenteImpideAutenticarDuranteActualizacionDeAcceso() {
+        SesionSegura sesion = sesionValida(61);
+        when(repository.findByTokenHashAndRevocadaFalse(anyString())).thenReturn(Optional.of(sesion));
+        when(mongoTemplate.updateFirst(any(), any(), org.mockito.ArgumentMatchers.eq(SesionSegura.class)))
+                .thenReturn(UpdateResult.acknowledged(0, 0L, null));
+        assertTrue(service.autenticar("token-de-prueba").isEmpty());
     }
 
     @Test
