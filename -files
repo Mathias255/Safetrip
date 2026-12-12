@@ -1,0 +1,103 @@
+[35m.env.example[m[36m:[m[32m2[m[36m:[mMONGODB_URI=[1;31mmongodb://[mlocalhost:27017/safetrip_db
+[35m.env.example[m[36m:[m[32m4[m[36m:[mSAFETRIP_INTEGRIDAD_[1;31mSECRET[mO=replace-with-a-random-[1;31msecret[m-at-least-32-bytes
+[35m.env.example[m[36m:[m[32m5[m[36m:[mSAFETRIP_OTP_PEPPER=replace-with-a-different-random-[1;31msecret[m-at-least-32-bytes
+[35m.env.example[m[36m:[m[32m8[m[36m:[m# Para producción, configura SPRING_PROFILES_ACTIVE=prod y usa [1;31msecret[mos únicos.
+[35m.env.example[m[36m:[m[32m9[m[36m:[m# No reutilices los valores de demostración ni guardes [1;31msecret[mos reales en el repositorio.
+[35mREADME.md[m[36m:[m[32m13[m[36m:[mPara usar las simulaciones, inicia el backend con el perfil `demo`. Este perfil es el predeterminado en desarrollo local; sus [1;31msecret[mos de integridad/OTP son valores de demostración, y el OTP se muestra en la respuesta. No uses este perfil con datos reales.
+[35mREADME.md[m[36m:[m[32m58[m[36m:[m- `demo`: habilita las simulaciones de incidentes y la exposición de OTP. Los valores de respaldo para los [1;31msecret[mos solo sirven para desarrollo; se pueden reemplazar con variables de entorno.
+[35mREADME.md[m[36m:[m[32m59[m[36m:[m- `prod`: oculta los OTP y no proporciona valores predeterminados para `SAFETRIP_INTEGRIDAD_[1;31mSECRET[mO`, `SAFETRIP_OTP_PEPPER` ni `SAFETRIP_CORS_ORIGENES`. La aplicación debe arrancar con [1;31msecret[mos únicos y orígenes frontend explícitos configurados.
+[35mREADME.md[m[36m:[m[32m64[m[36m:[mEjemplo de inicio del perfil productivo desde PowerShell, una vez configurados los valores [1;31msecret[mos en el entorno:
+[35mbackend/mvnw[m[36m:[m[32m28[m[36m:[m#   MVNW_USERNAME/MVNW_[1;31mPASSWORD[m - user and [1;31mpassword[m for downloading maven
+[35mbackend/mvnw[m[36m:[m[32m149[m[36m:[m  unset MVNW_VERBOSE MVNW_USERNAME MVNW_[1;31mPASSWORD[m MVNW_REPOURL || :
+[35mbackend/mvnw[m[36m:[m[32m189[m[36m:[mcase "${MVNW_[1;31mPASSWORD[m:+has-[1;31mpassword[m}" in
+[35mbackend/mvnw[m[36m:[m[32m190[m[36m:[m'') MVNW_USERNAME='' MVNW_[1;31mPASSWORD[m='' ;;
+[35mbackend/mvnw[m[36m:[m[32m191[m[36m:[mhas-[1;31mpassword[m) [ -n "${MVNW_USERNAME-}" ] || MVNW_USERNAME='' MVNW_[1;31mPASSWORD[m='' ;;
+[35mbackend/mvnw[m[36m:[m[32m207[m[36m:[m	  protected java.net.[1;31mPassword[mAuthentication get[1;31mPassword[mAuthentication()
+[35mbackend/mvnw[m[36m:[m[32m209[m[36m:[m	    return new java.net.[1;31mPassword[mAuthentication( System.getenv( "MVNW_USERNAME" ), System.getenv( "MVNW_[1;31mPASSWORD[m" ).toCharArray() );
+[35mbackend/mvnw.cmd[m[36m:[m[32m26[m[36m:[m@REM   MVNW_USERNAME/MVNW_[1;31mPASSWORD[m - user and [1;31mpassword[m for downloading maven
+[35mbackend/mvnw.cmd[m[36m:[m[32m42[m[36m:[m@SET MVNW_[1;31mPASSWORD[m=
+[35mbackend/mvnw.cmd[m[36m:[m[32m131[m[36m:[mif ($env:MVNW_USERNAME -and $env:MVNW_[1;31mPASSWORD[m) {
+[35mbackend/mvnw.cmd[m[36m:[m[32m132[m[36m:[m  $webclient.Credentials = New-Object System.Net.NetworkCredential($env:MVNW_USERNAME, $env:MVNW_[1;31mPASSWORD[m)
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m10[m[36m:[mimport org.springframework.security.crypto.[1;31mpassword[m.[1;31mPassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m21[m[36m:[m    private final [1;31mPassword[mEncoder [1;31mpassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m23[m[36m:[m    private final String admin[1;31mPassword[m;
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m27[m[36m:[m            [1;31mPassword[mEncoder [1;31mpassword[mEncoder,
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m29[m[36m:[m            @Value("${safetrip.admin.[1;31mpassword[m:alexis78990}") String admin[1;31mPassword[m) {
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m31[m[36m:[m        this.[1;31mpassword[mEncoder = [1;31mpassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m33[m[36m:[m        this.admin[1;31mPassword[m = admin[1;31mPassword[m;
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m48[m[36m:[m                admin.set[1;31mPassword[mHash([1;31mpassword[mEncoder.encode(admin[1;31mPassword[m));
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m64[m[36m:[m            if (admin.get[1;31mPassword[mHash() == null || ![1;31mpassword[mEncoder.matches(admin[1;31mPassword[m, admin.get[1;31mPassword[mHash())) {
+[35mbackend/src/main/java/com/safetrip/backend/config/AdminBootstrap.java[m[36m:[m[32m65[m[36m:[m                admin.set[1;31mPassword[mHash([1;31mpassword[mEncoder.encode(admin[1;31mPassword[m));
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m9[m[36m:[mimport org.springframework.security.crypto.bcrypt.BCrypt[1;31mPassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m10[m[36m:[mimport org.springframework.security.crypto.[1;31mpassword[m.[1;31mPassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m12[m[36m:[mimport org.springframework.security.web.authentication.Username[1;31mPassword[mAuthenticationFilter;
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m54[m[36m:[m            .addFilterBefore(authRateLimitFilter, Username[1;31mPassword[mAuthenticationFilter.class)
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m55[m[36m:[m            .addFilterBefore(sessionAuthenticationFilter, Username[1;31mPassword[mAuthenticationFilter.class);
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m77[m[36m:[m    public [1;31mPassword[mEncoder [1;31mpassword[mEncoder() {
+[35mbackend/src/main/java/com/safetrip/backend/config/SecurityConfig.java[m[36m:[m[32m78[m[36m:[m        return new BCrypt[1;31mPassword[mEncoder();
+[35mbackend/src/main/java/com/safetrip/backend/config/SesionAuthenticationFilter.java[m[36m:[m[32m12[m[36m:[mimport org.springframework.security.authentication.Username[1;31mPassword[mAuthenticationToken;
+[35mbackend/src/main/java/com/safetrip/backend/config/SesionAuthenticationFilter.java[m[36m:[m[32m66[m[36m:[m        var authentication = new Username[1;31mPassword[mAuthenticationToken(
+[35mbackend/src/main/java/com/safetrip/backend/controller/AuthController.java[m[36m:[m[32m33[m[36m:[m                    body.get("[1;31mpassword[m"),
+[35mbackend/src/main/java/com/safetrip/backend/controller/AuthController.java[m[36m:[m[32m37[m[36m:[m            usuario.set[1;31mPassword[mHash(null); // Nunca devolver el hash de contraseña
+[35mbackend/src/main/java/com/safetrip/backend/controller/AuthController.java[m[36m:[m[32m51[m[36m:[m                    body.get("[1;31mpassword[m"),
+[35mbackend/src/main/java/com/safetrip/backend/controller/AuthController.java[m[36m:[m[32m71[m[36m:[m                    body.get("[1;31mpassword[m"),
+[35mbackend/src/main/java/com/safetrip/backend/controller/AuthController.java[m[36m:[m[32m112[m[36m:[m            authService.restablecer[1;31mPassword[m(body.get("email"), body.get("codigo"), body.get("nueva[1;31mPassword[m"),
+[35mbackend/src/main/java/com/safetrip/backend/controller/IncidenteLogController.java[m[36m:[m[32m35[m[36m:[m            u.set[1;31mPassword[mHash(null);
+[35mbackend/src/main/java/com/safetrip/backend/model/Usuario.java[m[36m:[m[32m16[m[36m:[m    private String [1;31mpassword[mHash;
+[35mbackend/src/main/java/com/safetrip/backend/model/Usuario.java[m[36m:[m[32m37[m[36m:[m    public String get[1;31mPassword[mHash() { return [1;31mpassword[mHash; }
+[35mbackend/src/main/java/com/safetrip/backend/model/Usuario.java[m[36m:[m[32m38[m[36m:[m    public void set[1;31mPassword[mHash(String [1;31mpassword[mHash) { this.[1;31mpassword[mHash = [1;31mpassword[mHash; }
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m4[m[36m:[mimport javax.crypto.spec.[1;31mSecret[mKeySpec;
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m12[m[36m:[m    public static void validar[1;31mSecret[mo(String [1;31msecret[mo, String propiedad) {
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m13[m[36m:[m        if ([1;31msecret[mo == null || [1;31msecret[mo.isBlank()) {
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m14[m[36m:[m            throw new IllegalArgumentException("Configura el [1;31msecret[mo requerido: " + propiedad);
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m18[m[36m:[m    public static String calcular(String [1;31msecret[mo, String valor) {
+[35mbackend/src/main/java/com/safetrip/backend/security/HmacSha256.java[m[36m:[m[32m21[m[36m:[m            mac.init(new [1;31mSecret[mKeySpec([1;31msecret[mo.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m10[m[36m:[mimport org.springframework.security.crypto.[1;31mpassword[m.[1;31mPassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m13[m[36m:[mimport org.springframework.security.crypto.bcrypt.BCrypt[1;31mPassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m30[m[36m:[m    private static final String HASH_CONTRASENA_FALSA = new BCrypt[1;31mPassword[mEncoder().encode("safetrip-usuario-inexistente");
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m34[m[36m:[m    private final [1;31mPassword[mEncoder [1;31mpassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m44[m[36m:[m                       [1;31mPassword[mEncoder [1;31mpassword[mEncoder,
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m52[m[36m:[m        this.[1;31mpassword[mEncoder = [1;31mpassword[mEncoder;
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m56[m[36m:[m        HmacSha256.validar[1;31mSecret[mo(otpPepper, "safetrip.otp.pepper");
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m60[m[36m:[m    public Usuario registrar(String nombre, String email, String [1;31mpassword[m, String ipOrigen, String dispositivo) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m67[m[36m:[m        validarContrasena([1;31mpassword[m);
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m77[m[36m:[m        usuario.set[1;31mPassword[mHash([1;31mpassword[mEncoder.encode([1;31mpassword[m));
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m93[m[36m:[m    public Map<String, Object> iniciarSesion(String email, String [1;31mpassword[m, String ipOrigen, String dispositivo) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m94[m[36m:[m        if (email == null || [1;31mpassword[m == null) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m100[m[36m:[m            [1;31mpassword[mEncoder.matches([1;31mpassword[m, HASH_CONTRASENA_FALSA);
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m126[m[36m:[m        if (![1;31mpassword[mEncoder.matches([1;31mpassword[m, usuario.get[1;31mPassword[mHash())) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m215[m[36m:[m    public Map<String, Object> iniciarSesionAdmin(String email, String [1;31mpassword[m, String ipOrigen, String dispositivo) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m216[m[36m:[m        if (email == null || [1;31mpassword[m == null || email.isBlank() || [1;31mpassword[m.isBlank()) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m222[m[36m:[m            [1;31mpassword[mEncoder.matches([1;31mpassword[m, HASH_CONTRASENA_FALSA);
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m248[m[36m:[m        if (![1;31mpassword[mEncoder.matches([1;31mpassword[m, usuario.get[1;31mPassword[mHash())) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m303[m[36m:[m    public void restablecer[1;31mPassword[m(String email, String codigoIngresado, String nueva[1;31mPassword[m,
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m308[m[36m:[m        validarContrasena(nueva[1;31mPassword[m);
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m328[m[36m:[m        usuario.set[1;31mPassword[mHash([1;31mpassword[mEncoder.encode(nueva[1;31mPassword[m));
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m425[m[36m:[m    private void validarContrasena(String [1;31mpassword[m) {
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m426[m[36m:[m        if ([1;31mpassword[m == null || [1;31mpassword[m.length() < 12
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m427[m[36m:[m                || ![1;31mpassword[m.matches(".*[A-Z].*")
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m428[m[36m:[m                || ![1;31mpassword[m.matches(".*[a-z].*")
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m429[m[36m:[m                || ![1;31mpassword[m.matches(".*\\d.*")
+[35mbackend/src/main/java/com/safetrip/backend/service/AuthService.java[m[36m:[m[32m430[m[36m:[m                || ![1;31mpassword[m.matches(".*[^A-Za-z0-9].*")) {
+[35mbackend/src/main/java/com/safetrip/backend/service/ReservaIncidenteService.java[m[36m:[m[32m32[m[36m:[m    private final String integridad[1;31mSecret[mo;
+[35mbackend/src/main/java/com/safetrip/backend/service/ReservaIncidenteService.java[m[36m:[m[32m40[m[36m:[m                                   @Value("${safetrip.integridad.[1;31msecret[mo}") String integridad[1;31mSecret[mo) {
+[35mbackend/src/main/java/com/safetrip/backend/service/ReservaIncidenteService.java[m[36m:[m[32m47[m[36m:[m        HmacSha256.validar[1;31mSecret[mo(integridad[1;31mSecret[mo, "safetrip.integridad.[1;31msecret[mo");
+[35mbackend/src/main/java/com/safetrip/backend/service/ReservaIncidenteService.java[m[36m:[m[32m48[m[36m:[m        this.integridad[1;31mSecret[mo = integridad[1;31mSecret[mo;
+[35mbackend/src/main/java/com/safetrip/backend/service/ReservaIncidenteService.java[m[36m:[m[32m269[m[36m:[m        return HmacSha256.calcular(integridad[1;31mSecret[mo, datos);
+[35mbackend/src/main/resources/application-demo.properties[m[36m:[m[32m2[m[36m:[msafetrip.integridad.[1;31msecret[mo=${SAFETRIP_INTEGRIDAD_[1;31mSECRET[mO:demo-integridad-no-usar-en-produccion}
+[35mbackend/src/main/resources/application-prod.properties[m[36m:[m[32m2[m[36m:[msafetrip.integridad.[1;31msecret[mo=${SAFETRIP_INTEGRIDAD_[1;31mSECRET[mO}
+[35mbackend/src/main/resources/application.properties[m[36m:[m[32m3[m[36m:[mspring.mongodb.uri=${MONGODB_URI:[1;31mmongodb://[mlocalhost:27017/safetrip_db}
+[35mbackend/src/main/resources/application.properties[m[36m:[m[32m9[m[36m:[msafetrip.integridad.[1;31msecret[mo=${SAFETRIP_INTEGRIDAD_[1;31mSECRET[mO}
+[35mbackend/src/test/java/com/safetrip/backend/BackendApplicationTests.java[m[36m:[m[32m17[m[36m:[m		"safetrip.integridad.[1;31msecret[mo=test-integridad-key",
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m14[m[36m:[mimport org.springframework.security.crypto.[1;31mpassword[m.[1;31mPassword[mEncoder;
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m36[m[36m:[m    private final [1;31mPassword[mEncoder [1;31mpassword[mEncoder = mock([1;31mPassword[mEncoder.class);
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m40[m[36m:[m            usuarioRepository, codigoMfaRepository, logRepository, [1;31mpassword[mEncoder, sessionService, mongoTemplate,
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m90[m[36m:[m                usuarioRepository, codigoMfaRepository, logRepository, [1;31mpassword[mEncoder, sessionService, mongoTemplate,
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m129[m[36m:[m        when([1;31mpassword[mEncoder.matches("clave-incorrecta", usuario.get[1;31mPassword[mHash())).thenReturn(false);
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m139[m[36m:[m        verify([1;31mpassword[mEncoder, times(2))
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m148[m[36m:[m        when([1;31mpassword[mEncoder.matches("clave-incorrecta", "hash-guardado")).thenReturn(false);
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m214[m[36m:[m        when([1;31mpassword[mEncoder.encode("SafeTrip2026!Clave")).thenReturn("hashed");
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m238[m[36m:[m        admin.set[1;31mPassword[mHash("hash-admin");
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m242[m[36m:[m        when([1;31mpassword[mEncoder.matches("alexis78990", "hash-admin")).thenReturn(true);
+[35mbackend/src/test/java/com/safetrip/backend/service/AuthServiceTests.java[m[36m:[m[32m261[m[36m:[m        usuario.set[1;31mPassword[mHash("hash-guardado");
+[35mbackend/src/test/java/com/safetrip/backend/service/ReservaIncidenteServiceTests.java[m[36m:[m[32m70[m[36m:[m    void integridadDeReservaSeCalculaConHmacY[1;31mSecret[moConfigurado() {
