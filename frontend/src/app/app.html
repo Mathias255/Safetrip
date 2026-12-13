@@ -50,6 +50,7 @@
       [errorAdmin]="adminError"
       [resumen]="adminResumen"
       [usuarios]="adminUsuarios"
+      [destinos]="adminDestinos"
       [logs]="adminLogs"
       [reservas]="adminReservas"
       (loginAdmin)="iniciarSesionAdmin($event)"
@@ -59,12 +60,15 @@
       (recargar)="cargarDatosAdmin()"
       (volverPortal)="volverAlPortal()"
       (cambiarEstadoUsuario)="cambiarEstadoUsuarioAdmin($event)"
+      (guardarDestino)="guardarDestinoAdmin($event)"
+      (eliminarDestino)="eliminarDestinoAdmin($event)"
     ></app-admin-panel>
 
     <app-portada
       *ngIf="!vistaAdmin && (!usuarioActual || esAdminAutenticado)"
       [busquedaPublica]="busquedaPublica"
       [ofertas]="mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas"
+      [destinos]="destinosPublicos"
       [cargandoOfertas]="cargando.ofertas"
       [mostrarResultados]="mostrarResultadosPublicos"
       (buscar)="buscarDesdePortada()"

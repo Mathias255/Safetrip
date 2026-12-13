@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BusquedaPublica, OfertaViaje } from '../../models/safetrip.models';
+import { BusquedaPublica, DestinoViaje, OfertaViaje } from '../../models/safetrip.models';
 import { BadgeComponent } from '../../shared/components/badge/badge.component';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { OfferCardComponent } from '../../shared/components/offer-card/offer-card.component';
@@ -69,6 +69,22 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
         <span>Ofertas, pasajeros, OTP, pagos y respaldos son ficticios. No ingreses documentos ni datos financieros reales.</span>
       </div>
 
+      <section class="public-destinations" *ngIf="destinos.length">
+        <div class="public-section-heading">
+          <div><p class="eyebrow">DESTINOS PARA INSPIRARTE</p><h2>Explora nuevos lugares</h2></div>
+        </div>
+        <div class="destination-grid">
+          <article class="destination-card" *ngFor="let destino of destinos">
+            <img *ngIf="destino.imagenData" [src]="destino.imagenData" [alt]="'Foto de ' + destino.nombre" />
+            <div class="destination-card-copy">
+              <p class="eyebrow">{{ destino.pais }}</p>
+              <h3>{{ destino.nombre }}</h3>
+              <p>{{ destino.descripcion }}</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
       <section class="public-offers" id="ofertas">
         <div class="public-section-heading">
           <div>
@@ -115,6 +131,14 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
   `,
   styles: [`
     .travel-home { padding: 12px 0 25px; }
+    .public-destinations { margin: 24px 0; }
+    .destination-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .destination-card { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+    .destination-card > img { display: block; width: 100%; height: 180px; object-fit: cover; background: var(--color-surface-subtle); }
+    .destination-card-copy { padding: 15px; }
+    .destination-card-copy .eyebrow { margin-bottom: 4px; }
+    .destination-card-copy h3 { margin: 0 0 7px; color: var(--color-text-strong); font-size: var(--text-lg); }
+    .destination-card-copy > p:last-child { margin: 0; color: var(--color-text-muted); }
     .travel-search {
       padding: 20px 22px 22px;
       border: 1px solid var(--color-border);
@@ -193,6 +217,7 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
 export class PortadaComponent {
   @Input({ required: true }) busquedaPublica!: BusquedaPublica;
   @Input() ofertas: OfertaViaje[] = [];
+  @Input() destinos: DestinoViaje[] = [];
   @Input() cargandoOfertas = false;
   @Input() mostrarResultados = false;
   @Output() buscar = new EventEmitter<void>();

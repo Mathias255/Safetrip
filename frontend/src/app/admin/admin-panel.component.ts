@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import {
   AdminResumenDto,
   AdminUsuarioDto,
+  DestinoViaje,
   LogSeguridadDto,
   ReservaDto
 } from '../models/safetrip.models';
@@ -24,7 +25,7 @@ import {
   fechaRelativa
 } from '../utils/formatters';
 
-export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
+export type AdminSubTab = 'usuarios' | 'logs' | 'reservas' | 'destinos';
 
 @Component({
   selector: 'app-admin-panel',
@@ -207,7 +208,61 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
           <button type="button" role="tab" [attr.aria-selected]="subTab === 'reservas'" [class.active]="subTab === 'reservas'" (click)="subTab = 'reservas'">
             Reservas globales ({{ reservas.length }})
           </button>
+          <button type="button" role="tab" [attr.aria-selected]="subTab === 'destinos'" [class.active]="subTab === 'destinos'" (click)="subTab = 'destinos'">
+            Destinos ({{ destinos.length }})
+          </button>
         </nav>
+
+        <app-card *ngIf="subTab === 'destinos'" variant="panel">
+          <app-toast *ngIf="errorAdmin" variant="error" [message]="errorAdmin" closeAriaLabel="Cerrar error" (dismissed)="cerrarErrorAdmin.emit()"></app-toast>
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CATÁLOGO PÚBLICO</p>
+              <h2>{{ destinoEditandoId ? 'Editar destino' : 'Crear destino' }}</h2>
+            </div>
+            <app-badge variant="safe">Fotos PNG/JPEG · máx. 1.5 MB</app-badge>
+          </div>
+          <form class="destination-form" (ngSubmit)="emitirGuardarDestino()">
+            <label>Nombre del destino
+              <input class="st-input" [(ngModel)]="destinoNombre" name="destinoNombre" maxlength="100" required placeholder="Ej. Baños de Agua Santa" />
+            </label>
+            <label>País
+              <input class="st-input" [(ngModel)]="destinoPais" name="destinoPais" maxlength="80" required placeholder="Ecuador" />
+            </label>
+            <label class="destination-description">Descripción
+              <textarea class="st-input" [(ngModel)]="destinoDescripcion" name="destinoDescripcion" maxlength="1000" rows="3" required placeholder="Describe qué hace especial este destino"></textarea>
+            </label>
+            <label class="destination-description">Foto del destino
+              <input class="st-input" type="file" accept="image/png,image/jpeg" (change)="seleccionarImagen($event)" />
+              <small>Al editar, puedes dejarlo vacío para conservar la foto actual.</small>
+            </label>
+            <div class="destination-preview" *ngIf="destinoImagenData">
+              <img [src]="destinoImagenData" alt="Vista previa del destino" />
+              <button type="button" class="destination-link" (click)="destinoImagenData = ''">Quitar foto</button>
+            </div>
+            <div class="destination-form-actions">
+              <app-button type="submit" variant="primary" [loading]="cargandoDatos">
+                {{ destinoEditandoId ? 'Guardar cambios' : 'Crear destino' }}
+              </app-button>
+              <app-button *ngIf="destinoEditandoId" type="button" variant="outline" (pressed)="limpiarFormularioDestino()">Cancelar edición</app-button>
+            </div>
+          </form>
+
+          <div class="destination-admin-grid" *ngIf="destinos.length">
+            <article class="destination-admin-card" *ngFor="let destino of destinos">
+              <img *ngIf="destino.imagenData" [src]="destino.imagenData" [alt]="'Foto de ' + destino.nombre" />
+              <div class="destination-admin-copy">
+                <div class="admin-row-title"><strong>{{ destino.nombre }}, {{ destino.pais }}</strong><app-badge [variant]="destino.activo ? 'baja' : 'neutral'">{{ destino.activo ? 'Visible' : 'Oculto' }}</app-badge></div>
+                <p class="admin-detail">{{ destino.descripcion }}</p>
+                <div class="destination-form-actions">
+                  <app-button variant="outline" size="sm" (pressed)="editarDestino(destino)">Editar</app-button>
+                  <app-button variant="text" size="sm" (pressed)="eliminarDestino.emit(destino.id)">Eliminar</app-button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <app-empty-state *ngIf="destinos.length === 0" icon="trips" message="Aún no hay destinos. Crea el primero aquí."></app-empty-state>
+        </app-card>
 
         <app-card *ngIf="subTab === 'usuarios'" variant="panel">
           <div class="section-heading">
@@ -354,6 +409,19 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
     .admin-subtabs button.active { color: var(--color-text-strong); border-bottom-color: var(--color-accent-strong); font-weight: 700; }
     .admin-filter-bar { margin-bottom: 14px; max-width: 420px; }
     .admin-list { display: grid; }
+    .destination-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .destination-form label { display: grid; gap: 7px; color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 700; }
+    .destination-form .st-input { width: 100%; padding: 10px 12px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface-input); color: var(--color-text); font: inherit; font-weight: 400; }
+    .destination-form textarea { resize: vertical; }
+    .destination-form small { color: var(--color-text-muted); font-weight: 400; }
+    .destination-description { grid-column: 1 / -1; }
+    .destination-form-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+    .destination-preview img { display: block; width: min(100%, 420px); max-height: 220px; object-fit: cover; border-radius: var(--radius-md); }
+    .destination-link { margin-top: 5px; padding: 4px 0; border: 0; background: transparent; color: var(--color-danger); font: inherit; cursor: pointer; }
+    .destination-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .destination-admin-card { overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-subtle); }
+    .destination-admin-card > img { display: block; width: 100%; height: 150px; object-fit: cover; }
+    .destination-admin-copy { display: grid; gap: 9px; padding: 13px; }
     .admin-row {
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
       padding: 13px 0; border-top: 1px solid var(--color-border-subtle);
@@ -369,6 +437,7 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas';
       .admin-header { flex-direction: column; align-items: flex-start; }
       .admin-metrics { grid-template-columns: 1fr; }
       .admin-row { flex-direction: column; align-items: flex-start; }
+      .destination-form { grid-template-columns: 1fr; }
     }
   `]
 })
@@ -381,6 +450,7 @@ export class AdminPanelComponent {
   @Input() usuarioMfaPendiente = '';
   @Input() resumen: AdminResumenDto | null = null;
   @Input() usuarios: AdminUsuarioDto[] = [];
+  @Input() destinos: DestinoViaje[] = [];
   @Input() logs: LogSeguridadDto[] = [];
   @Input() reservas: ReservaDto[] = [];
 
@@ -390,6 +460,8 @@ export class AdminPanelComponent {
   @Output() recargar = new EventEmitter<void>();
   @Output() volverPortal = new EventEmitter<void>();
   @Output() cambiarEstadoUsuario = new EventEmitter<{ usuario: AdminUsuarioDto; estado: 'ACTIVA' | 'BLOQUEADA_ADMIN' }>();
+  @Output() guardarDestino = new EventEmitter<Partial<DestinoViaje>>();
+  @Output() eliminarDestino = new EventEmitter<string>();
 
   email = '';
   password = '';
@@ -399,6 +471,52 @@ export class AdminPanelComponent {
   subTab: AdminSubTab = 'usuarios';
   busquedaLogs = '';
   paginaLogs = 1;
+  destinoEditandoId = '';
+  destinoNombre = '';
+  destinoPais = '';
+  destinoDescripcion = '';
+  destinoImagenData = '';
+
+  seleccionarImagen(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type) || file.size > 1_572_864) {
+      input.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => this.destinoImagenData = typeof reader.result === 'string' ? reader.result : '';
+    reader.readAsDataURL(file);
+  }
+
+  editarDestino(destino: DestinoViaje): void {
+    this.destinoEditandoId = destino.id;
+    this.destinoNombre = destino.nombre;
+    this.destinoPais = destino.pais;
+    this.destinoDescripcion = destino.descripcion;
+    this.destinoImagenData = destino.imagenData || '';
+    this.subTab = 'destinos';
+  }
+
+  emitirGuardarDestino(): void {
+    this.guardarDestino.emit({
+      id: this.destinoEditandoId || undefined,
+      nombre: this.destinoNombre.trim(),
+      pais: this.destinoPais.trim(),
+      descripcion: this.destinoDescripcion.trim(),
+      imagenData: this.destinoImagenData || null,
+      activo: true
+    });
+  }
+
+  limpiarFormularioDestino(): void {
+    this.destinoEditandoId = '';
+    this.destinoNombre = '';
+    this.destinoPais = '';
+    this.destinoDescripcion = '';
+    this.destinoImagenData = '';
+  }
 
   eventLabel = etiquetaEvento;
   deviceLabel = dispositivoLegible;

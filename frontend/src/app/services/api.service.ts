@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { DestinoViaje } from '../models/safetrip.models';
 
 @Injectable({
   providedIn: 'root'
@@ -49,6 +50,25 @@ export class ApiService {
 
   listarOfertas(): Observable<any[]> {
     return this.http.get<any[]>(`${this.baseUrl}/ofertas`);
+  }
+
+  listarDestinos(): Observable<DestinoViaje[]> {
+    return this.http.get<DestinoViaje[]>(`${this.baseUrl}/destinos`);
+  }
+
+  adminListarDestinos(): Observable<DestinoViaje[]> {
+    return this.http.get<DestinoViaje[]>(`${this.baseUrl}/admin/destinos`, this.opcionesAutorizadas());
+  }
+
+  adminGuardarDestino(destino: Partial<DestinoViaje>): Observable<DestinoViaje> {
+    const opciones = this.opcionesAutorizadas();
+    return destino.id
+      ? this.http.put<DestinoViaje>(`${this.baseUrl}/admin/destinos/${encodeURIComponent(destino.id)}`, destino, opciones)
+      : this.http.post<DestinoViaje>(`${this.baseUrl}/admin/destinos`, destino, opciones);
+  }
+
+  adminEliminarDestino(id: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/admin/destinos/${encodeURIComponent(id)}`, this.opcionesAutorizadas());
   }
 
   listarReservas(usuarioId: string): Observable<any[]> {

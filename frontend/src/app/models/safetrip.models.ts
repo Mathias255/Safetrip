@@ -29,6 +29,16 @@ export interface OfertaViaje {
   descripcion: string;
 }
 
+export interface DestinoViaje {
+  id: string;
+  nombre: string;
+  pais: string;
+  descripcion: string;
+  imagenData?: string | null;
+  imagenContentType?: string | null;
+  activo: boolean;
+}
+
 export interface BusquedaPublica {
   origen: string;
   destino: string;

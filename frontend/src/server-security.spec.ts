@@ -7,6 +7,8 @@ describe('cabeceras SSR', () => {
     const response = { setHeader: (name: string, value: string) => headers.set(name, value) };
     aplicarCabecerasSeguras(response, false);
     expect(headers.get('Content-Security-Policy')).toContain("default-src 'self'");
+    expect(headers.get('Content-Security-Policy')).toContain("style-src 'self' 'unsafe-inline'");
+    expect(headers.get('Content-Security-Policy')).not.toContain("script-src 'unsafe-inline'");
     expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
     expect(headers.get('X-Frame-Options')).toBe('DENY');

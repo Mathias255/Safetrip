@@ -10,6 +10,7 @@ import {
   BusquedaPublica,
   ClaveCarga,
   ConfirmacionPendiente,
+  DestinoViaje,
   FiltroTipoServicio,
   LogSeguridadDto,
   NuevaReservaForm,
@@ -114,6 +115,8 @@ export class App implements OnDestroy {
   adminUsuarioMfaPendiente = '';
   adminResumen: AdminResumenDto | null = null;
   adminUsuarios: AdminUsuarioDto[] = [];
+  adminDestinos: DestinoViaje[] = [];
+  destinosPublicos: DestinoViaje[] = [];
   adminLogs: LogSeguridadDto[] = [];
   adminReservas: ReservaDto[] = [];
 
@@ -201,6 +204,7 @@ export class App implements OnDestroy {
             this.cdr.markForCheck();
           }
         });
+      this.cargarDestinosPublicos();
     });
   }
 
@@ -315,7 +319,8 @@ export class App implements OnDestroy {
       resumen: this.api.adminResumen(),
       usuarios: this.api.adminListarUsuarios(),
       logs: this.api.adminListarLogs(),
-      reservas: this.api.adminListarReservas()
+      reservas: this.api.adminListarReservas(),
+      destinos: this.api.adminListarDestinos()
     })
       .pipe(finalize(() => {
         this.adminCargandoDatos = false;
@@ -327,6 +332,7 @@ export class App implements OnDestroy {
           this.adminUsuarios = data.usuarios;
           this.adminLogs = data.logs.content;
           this.adminReservas = data.reservas;
+          this.adminDestinos = data.destinos;
           this.cdr.markForCheck();
         },
         error: err => {
@@ -334,6 +340,55 @@ export class App implements OnDestroy {
           this.cdr.markForCheck();
         }
       });
+  }
+
+  private cargarDestinosPublicos(): void {
+    this.api.listarDestinos().subscribe({
+      next: destinos => {
+        this.destinosPublicos = destinos;
+        this.cdr.markForCheck();
+      },
+      error: () => { this.destinosPublicos = []; }
+    });
+  }
+
+  guardarDestinoAdmin(destino: Partial<DestinoViaje>): void {
+    this.adminError = '';
+    this.adminCargandoDatos = true;
+    this.api.adminGuardarDestino(destino).pipe(finalize(() => {
+      this.adminCargandoDatos = false;
+      this.cdr.markForCheck();
+    })).subscribe({
+      next: guardado => {
+        this.mensaje = `Destino ${guardado.nombre} guardado.`;
+        this.cargarDatosAdmin();
+        this.cargarDestinosPublicos();
+      },
+      error: err => {
+        this.adminError = this.mensajeError(err, 'No se pudo guardar el destino.');
+        this.cdr.markForCheck();
+      }
+    });
+  }
+
+  eliminarDestinoAdmin(id: string): void {
+    this.pedirConfirmacion('Eliminar destino', 'Se quitará este destino del catálogo y de MongoDB.', 'Eliminar destino', () => {
+      this.adminCargandoDatos = true;
+      this.api.adminEliminarDestino(id).pipe(finalize(() => {
+        this.adminCargandoDatos = false;
+        this.cdr.markForCheck();
+      })).subscribe({
+        next: () => {
+          this.mensaje = 'Destino eliminado.';
+          this.cargarDatosAdmin();
+          this.cargarDestinosPublicos();
+        },
+        error: err => {
+          this.adminError = this.mensajeError(err, 'No se pudo eliminar el destino.');
+          this.cdr.markForCheck();
+        }
+      });
+    });
   }
 
   cambiarEstadoUsuarioAdmin(evento: { usuario: AdminUsuarioDto; estado: 'ACTIVA' | 'BLOQUEADA_ADMIN' }): void {

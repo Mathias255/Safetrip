@@ -12,6 +12,12 @@ import java.util.Map;
 public class ApiExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> solicitudInvalida(IllegalArgumentException error) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("error", error.getMessage() == null ? "Solicitud no válida." : error.getMessage()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, String>> errorInterno(Exception error) {
         log.error("Error interno al procesar solicitud", error);
