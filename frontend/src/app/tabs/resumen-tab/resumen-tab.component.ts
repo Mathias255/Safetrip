@@ -51,6 +51,12 @@ import {
           <strong class="metric-value">{{ alertasRecientes.length }}</strong>
           <small class="metric-sub">Eventos de prioridad alta</small>
         </app-card>
+        <app-card variant="metric" class="metric-card provider-metric">
+          <span class="metric-label">Gestión de proveedores</span>
+          <strong class="metric-value">4</strong>
+          <small class="metric-sub">Categorías de servicios externos</small>
+          <app-button variant="text" size="sm" (pressed)="navegar.emit('proveedores')">Revisar medidas →</app-button>
+        </app-card>
       </div>
 
       <div class="dashboard-columns">
@@ -150,10 +156,11 @@ import {
     }
     .metric-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: var(--space-3);
       margin-bottom: var(--space-4);
     }
+    .provider-metric app-button { justify-self: start; margin-top: 3px; }
     .metric-label,
     .metric-sub {
       font-size: var(--text-xs);
@@ -219,6 +226,7 @@ import {
       font-weight: 800;
     }
     @media (max-width: 820px) {
+      .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .dashboard-columns {
         grid-template-columns: 1fr;
       }

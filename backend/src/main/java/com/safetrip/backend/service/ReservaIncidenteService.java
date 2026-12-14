@@ -4,6 +4,7 @@ import com.safetrip.backend.dto.ReservaRequest;
 import com.safetrip.backend.model.Reserva;
 import com.safetrip.backend.model.Usuario;
 import com.safetrip.backend.model.CodigoMfa;
+import com.safetrip.backend.model.Destino;
 import com.safetrip.backend.repository.CodigoMfaRepository;
 import com.safetrip.backend.repository.ReservaRepository;
 import com.safetrip.backend.repository.UsuarioRepository;
@@ -11,9 +12,11 @@ import com.safetrip.backend.security.HmacSha256;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,20 +29,30 @@ import java.nio.charset.StandardCharsets;
 @Service
 public class ReservaIncidenteService {
 
+    private static final List<String> PROVEEDORES_TRANSPORTE_DEMO = List.of(
+            "LATAM Ecuador", "Avianca Ecuador", "Aeroregional",
+            "Cooperativa Loja", "Flota Imbabura", "Flota Pelileo",
+            "Reina del Camino", "Panamericana", "Transportes Ecuador",
+            "Cooperativa Baños", "Transportes Occidentales", "Trans Esmeraldas",
+            "Libertad Peninsular");
+
     private final ReservaRepository reservaRepository;
     private final UsuarioRepository usuarioRepository;
     private final CodigoMfaRepository codigoMfaRepository;
     private final AuthService authService;
     private final boolean exponerOtp;
     private final OfertaService ofertaService;
+    private final DestinoService destinoService;
     private final String integridadSecreto;
 
+    @Autowired
     public ReservaIncidenteService(ReservaRepository reservaRepository,
                                    UsuarioRepository usuarioRepository,
                                    CodigoMfaRepository codigoMfaRepository,
                                    AuthService authService,
                                    @Value("${safetrip.demo.exponer-otp:false}") boolean exponerOtp,
                                    OfertaService ofertaService,
+                                   DestinoService destinoService,
                                    @Value("${safetrip.integridad.secreto}") String integridadSecreto) {
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
@@ -47,8 +60,20 @@ public class ReservaIncidenteService {
         this.authService = authService;
         this.exponerOtp = exponerOtp;
         this.ofertaService = ofertaService;
+        this.destinoService = destinoService;
         HmacSha256.validarSecreto(integridadSecreto, "safetrip.integridad.secreto");
         this.integridadSecreto = integridadSecreto;
+    }
+
+    public ReservaIncidenteService(ReservaRepository reservaRepository,
+                                   UsuarioRepository usuarioRepository,
+                                   CodigoMfaRepository codigoMfaRepository,
+                                   AuthService authService,
+                                   boolean exponerOtp,
+                                   OfertaService ofertaService,
+                                   String integridadSecreto) {
+        this(reservaRepository, usuarioRepository, codigoMfaRepository, authService, exponerOtp,
+                ofertaService, null, integridadSecreto);
     }
 
     public List<Reserva> listarPorUsuario(String usuarioId) {
@@ -64,25 +89,57 @@ public class ReservaIncidenteService {
             throw new IllegalArgumentException("La fecha de regreso debe ser posterior a la salida.");
         }
 
-        OfertaService.Oferta oferta = ofertaService.buscar(request.getOfertaId());
-        if (!oferta.destino().equals(request.getDestino())
-                || !oferta.tipoServicio().equals(request.getTipoServicio())
-                || !oferta.proveedor().equals(request.getProveedor())
-                || !oferta.salida().equals(request.getFechaSalida())
-                || !oferta.regreso().equals(request.getFechaRegreso())) {
-            throw new IllegalArgumentException("Los datos no corresponden a la oferta seleccionada.");
+        String destinoNombre;
+        String tipoServicio;
+        String proveedor;
+        LocalDate fechaSalida;
+        LocalDate fechaRegreso;
+        java.math.BigDecimal monto;
+        if (request.getDestinoId() != null && !request.getDestinoId().isBlank()) {
+            if (destinoService == null) throw new IllegalStateException("La reserva de destinos no está disponible.");
+            Destino destino = destinoService.buscarReservable(request.getDestinoId());
+            destinoNombre = destino.getNombre() + ", " + destino.getPais();
+            tipoServicio = "DESTINO";
+            proveedor = request.getProveedor();
+            if (proveedor == null || !PROVEEDORES_TRANSPORTE_DEMO.contains(proveedor)) {
+                throw new IllegalArgumentException("Selecciona un proveedor de transporte de demostración.");
+            }
+            fechaSalida = request.getFechaSalida();
+            fechaRegreso = request.getFechaRegreso();
+            monto = destino.getPrecio();
+        } else {
+            if (request.getOfertaId() == null || request.getOfertaId().isBlank()) {
+                throw new IllegalArgumentException("Selecciona una oferta o un destino para reservar.");
+            }
+            OfertaService.Oferta oferta = ofertaService.buscar(request.getOfertaId());
+            if (!oferta.destino().equals(request.getDestino())
+                    || !oferta.tipoServicio().equals(request.getTipoServicio())
+                    || !oferta.proveedor().equals(request.getProveedor())
+                    || !oferta.salida().equals(request.getFechaSalida())
+                    || !oferta.regreso().equals(request.getFechaRegreso())) {
+                throw new IllegalArgumentException("Los datos no corresponden a la oferta seleccionada.");
+            }
+            destinoNombre = oferta.destino();
+            tipoServicio = oferta.tipoServicio();
+            proveedor = oferta.proveedor();
+            fechaSalida = oferta.salida();
+            fechaRegreso = oferta.regreso();
+            monto = oferta.precio();
+        }
+        if (fechaRegreso.isBefore(fechaSalida)) {
+            throw new IllegalArgumentException("La fecha de regreso debe ser posterior a la salida.");
         }
 
         Reserva reserva = new Reserva();
         reserva.setId(null);
         reserva.setUsuarioId(usuarioId);
-        reserva.setDestino(oferta.destino());
-        reserva.setTipoServicio(oferta.tipoServicio());
-        reserva.setProveedor(oferta.proveedor());
-        reserva.setFechaSalida(oferta.salida().atStartOfDay(ZoneOffset.UTC).toInstant());
-        reserva.setFechaRegreso(oferta.regreso().atStartOfDay(ZoneOffset.UTC).toInstant());
+        reserva.setDestino(destinoNombre);
+        reserva.setTipoServicio(tipoServicio);
+        reserva.setProveedor(proveedor);
+        reserva.setFechaSalida(fechaSalida.atStartOfDay(ZoneOffset.UTC).toInstant());
+        reserva.setFechaRegreso(fechaRegreso.atStartOfDay(ZoneOffset.UTC).toInstant());
         reserva.setPasajeros(new ArrayList<>(request.getPasajeros()));
-        reserva.setMonto(oferta.precio());
+        reserva.setMonto(monto);
         reserva.setEstado("PENDIENTE_PAGO");
         reserva.setActualizadoEn(Instant.now());
         reserva.setRespaldoCreadoEn(Instant.now());

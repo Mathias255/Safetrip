@@ -31,8 +31,10 @@ public class ReservaRequest {
     @Size(max = 8)
     private List<@NotBlank @Size(max = 100) String> pasajeros;
 
-    @NotBlank
     private String ofertaId;
+
+    @Size(max = 100)
+    private String destinoId;
 
     public String getDestino() { return destino; }
     public void setDestino(String destino) { this.destino = destino; }
@@ -54,4 +56,6 @@ public class ReservaRequest {
 
     public String getOfertaId() { return ofertaId; }
     public void setOfertaId(String ofertaId) { this.ofertaId = ofertaId; }
+    public String getDestinoId() { return destinoId; }
+    public void setDestinoId(String destinoId) { this.destinoId = destinoId; }
 }

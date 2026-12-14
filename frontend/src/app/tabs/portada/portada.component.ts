@@ -1,50 +1,23 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BusquedaPublica, DestinoViaje, OfertaViaje } from '../../models/safetrip.models';
-import { BadgeComponent } from '../../shared/components/badge/badge.component';
+import { BusquedaPublica, DestinoViaje } from '../../models/safetrip.models';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
-import { OfferCardComponent } from '../../shared/components/offer-card/offer-card.component';
+import { ButtonComponent } from '../../shared/components/button/button.component';
 
 @Component({
   selector: 'app-portada',
   standalone: true,
-  imports: [CommonModule, FormsModule, BadgeComponent, EmptyStateComponent, OfferCardComponent],
+  imports: [CommonModule, FormsModule, EmptyStateComponent, ButtonComponent],
   template: `
     <section class="travel-home">
       <div class="travel-search" id="buscar">
-        <div class="search-modes">
-          <span class="mode-selected">Ida y vuelta</span>
-          <span>Ofertas de demostración</span>
-        </div>
         <form class="flight-search" (ngSubmit)="buscar.emit()">
           <label class="route-field">
-            <span>Origen</span>
-            <input type="text" [(ngModel)]="busquedaPublica.origen" name="origenPublico" aria-label="Origen" readonly />
-          </label>
-          <span class="route-swap" aria-hidden="true">⇄</span>
-          <label class="route-field">
-            <span>Destino</span>
+            <span>Busca un lugar de Ecuador</span>
             <input type="search" [(ngModel)]="busquedaPublica.destino" name="destinoPublico" placeholder="¿A dónde quieres ir?" aria-label="Destino" />
           </label>
-          <label class="date-field">
-            <span>Salida</span>
-            <input type="date" [(ngModel)]="busquedaPublica.salida" name="salidaPublica" [max]="busquedaPublica.regreso || null" aria-label="Fecha de salida" />
-          </label>
-          <label class="date-field">
-            <span>Regreso</span>
-            <input type="date" [(ngModel)]="busquedaPublica.regreso" name="regresoPublico" [min]="busquedaPublica.salida || null" aria-label="Fecha de regreso" />
-          </label>
-          <label class="passenger-field">
-            <span>Viajeros</span>
-            <select [(ngModel)]="busquedaPublica.pasajeros" name="pasajerosPublicos">
-              <option [ngValue]="1">1 viajero</option>
-              <option [ngValue]="2">2 viajeros</option>
-              <option [ngValue]="3">3 viajeros</option>
-              <option [ngValue]="4">4 viajeros</option>
-            </select>
-          </label>
-          <button type="submit" class="search-button">Buscar <span aria-hidden="true">→</span></button>
+          <button type="submit" class="search-button">Buscar lugares <span aria-hidden="true">→</span></button>
         </form>
       </div>
 
@@ -52,8 +25,8 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
         <div class="banner-copy">
           <p class="eyebrow">VIAJA A TU MANERA</p>
           <h1>Tu próxima aventura<br /><span>empieza aquí.</span></h1>
-          <p>Encuentra vuelos y estadías de demostración. Planea tu viaje con seguridad, desde el primer paso.</p>
-          <a class="banner-button" href="#ofertas">Explorar ofertas <span aria-hidden="true">→</span></a>
+          <p>Descubre los lugares de Ecuador que se publican en SafeTrip y planea tu próxima visita.</p>
+          <a class="banner-button" href="#destinos">Explorar lugares <span aria-hidden="true">→</span></a>
         </div>
         <div class="banner-art" aria-label="Ilustración de una ruta de viaje">
           <span class="sun-disc"></span>
@@ -65,68 +38,39 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
       </section>
 
       <div class="demo-notice">
-        <strong>Entorno de demostración</strong>
-        <span>Ofertas, pasajeros, OTP, pagos y respaldos son ficticios. No ingreses documentos ni datos financieros reales.</span>
+        <strong>Simulación, sin compra real</strong>
+        <span>Precios y proveedores son demostrativos; las rutas, horarios y disponibilidad no están confirmados.</span>
       </div>
 
-      <section class="public-destinations" *ngIf="destinos.length">
+      <section class="public-destinations" id="destinos">
         <div class="public-section-heading">
-          <div><p class="eyebrow">DESTINOS PARA INSPIRARTE</p><h2>Explora nuevos lugares</h2></div>
+          <div><p class="eyebrow">ECUADOR</p><h2>{{ mostrarResultados ? 'Resultados de búsqueda' : 'Lugares para conocer' }}</h2></div>
         </div>
-        <div class="destination-grid">
+        <div class="destination-grid" *ngIf="destinos.length; else destinosVacios">
           <article class="destination-card" *ngFor="let destino of destinos">
             <img *ngIf="destino.imagenData" [src]="destino.imagenData" [alt]="'Foto de ' + destino.nombre" />
             <div class="destination-card-copy">
               <p class="eyebrow">{{ destino.pais }}</p>
               <h3>{{ destino.nombre }}</h3>
               <p>{{ destino.descripcion }}</p>
+              <div class="destination-booking" *ngIf="destino.precio && destino.precio > 0; else precioPendiente">
+                <strong>\${{ destino.precio }} <small>USD simulado · sin compra real</small></strong>
+                <app-button variant="primary" size="sm" (pressed)="reservarDestino.emit(destino)">Reservar</app-button>
+              </div>
+              <ng-template #precioPendiente><small class="destination-price-pending">Precio por definir</small></ng-template>
             </div>
           </article>
         </div>
+        <ng-template #destinosVacios>
+          <app-empty-state icon="search" message="Aún no hay lugares de Ecuador publicados." suggestion="Los destinos nuevos aparecerán aquí cuando el administrador los cree." />
+        </ng-template>
       </section>
 
-      <section class="public-offers" id="ofertas">
-        <div class="public-section-heading">
-          <div>
-            <p class="eyebrow">{{ mostrarResultados ? 'RESULTADOS DE DEMOSTRACIÓN' : 'IDEAS PARA TU PRÓXIMO VIAJE' }}</p>
-            <h2>{{ mostrarResultados ? 'Ofertas que podrían gustarte' : 'Ofertas desde ' + busquedaPublica.origen }}</h2>
-          </div>
-          <app-badge variant="safe">Precios ficticios · USD</app-badge>
-        </div>
-
-        <div class="offer-grid" *ngIf="cargandoOfertas" aria-label="Cargando ofertas">
-          <article *ngFor="let item of [1, 2, 3]" class="skeleton-card" aria-hidden="true">
-            <div class="skeleton skeleton-image"></div>
-            <div class="skeleton-copy">
-              <div class="skeleton skeleton-line short"></div>
-              <div class="skeleton skeleton-line"></div>
-              <div class="skeleton skeleton-line medium"></div>
-            </div>
-          </article>
-        </div>
-
-        <div class="offer-grid" *ngIf="!cargandoOfertas">
-          <app-offer-card
-            *ngFor="let oferta of ofertas"
-            [oferta]="oferta"
-            actionLabel="Reservar"
-            (seleccionar)="reservar.emit($event)"
-          ></app-offer-card>
-
-          <app-empty-state
-            *ngIf="ofertas.length === 0"
-            icon="search"
-            message="No encontramos ofertas con esos datos."
-            suggestion="Prueba otro destino o rango de fechas."
-          ></app-empty-state>
-        </div>
-
-        <div class="travel-benefits">
-          <article><span>01</span><div><strong>Busca con libertad</strong><small>Explora vuelos y hoteles de prueba.</small></div></article>
-          <article><span>02</span><div><strong>Confirma con seguridad</strong><small>Tu demostración incluye verificación MFA.</small></div></article>
-          <article><span>03</span><div><strong>Todo en un solo lugar</strong><small>Consulta reservas y actividad de cuenta.</small></div></article>
-        </div>
-      </section>
+      <div class="travel-benefits">
+        <article><span>01</span><div><strong>Explora Ecuador</strong><small>Conoce los lugares publicados en SafeTrip.</small></div></article>
+        <article><span>02</span><div><strong>Reserva con seguridad</strong><small>El acceso y el pago se verifican con MFA.</small></div></article>
+        <article><span>03</span><div><strong>Planifica tu viaje</strong><small>Consulta tus reservas desde tu cuenta.</small></div></article>
+      </div>
     </section>
   `,
   styles: [`
@@ -139,6 +83,10 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
     .destination-card-copy .eyebrow { margin-bottom: 4px; }
     .destination-card-copy h3 { margin: 0 0 7px; color: var(--color-text-strong); font-size: var(--text-lg); }
     .destination-card-copy > p:last-child { margin: 0; color: var(--color-text-muted); }
+    .destination-booking { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
+    .destination-booking strong { display: grid; color: var(--color-text-strong); font-size: var(--text-lg); }
+    .destination-booking small, .destination-price-pending { color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 500; }
+    .destination-price-pending { display: block; margin-top: 12px; }
     .travel-search {
       padding: 20px 22px 22px;
       border: 1px solid var(--color-border);
@@ -151,7 +99,8 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
     .search-modes .mode-selected { background: var(--color-surface-lime-soft); color: var(--color-accent-text); font-weight: 700; }
     .flight-search {
       display: grid;
-      grid-template-columns: minmax(100px, 0.95fr) 24px minmax(150px, 1.3fr) minmax(105px, 0.85fr) minmax(105px, 0.85fr) minmax(95px, 0.7fr) auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      max-width: 720px;
       align-items: stretch;
       gap: 8px;
     }
@@ -208,7 +157,7 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
     }
     @media (max-width: 540px) {
       .flight-search { grid-template-columns: 1fr 1fr; gap: 7px; }
-      .flight-search .search-button { grid-column: 1 / -1; }
+    .flight-search .search-button { grid-column: auto; }
       .demo-notice { flex-direction: column; align-items: flex-start; }
       .public-section-heading { flex-direction: column; align-items: flex-start; }
     }
@@ -216,10 +165,8 @@ import { OfferCardComponent } from '../../shared/components/offer-card/offer-car
 })
 export class PortadaComponent {
   @Input({ required: true }) busquedaPublica!: BusquedaPublica;
-  @Input() ofertas: OfertaViaje[] = [];
   @Input() destinos: DestinoViaje[] = [];
-  @Input() cargandoOfertas = false;
   @Input() mostrarResultados = false;
   @Output() buscar = new EventEmitter<void>();
-  @Output() reservar = new EventEmitter<OfertaViaje>();
+  @Output() reservarDestino = new EventEmitter<DestinoViaje>();
 }

@@ -40,8 +40,12 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
           <app-badge variant="safe">✓ Aprobación MFA</app-badge>
         </div>
 
-        <ng-container *ngIf="nuevaReserva.ofertaId; else elegirOferta">
+        <ng-container *ngIf="nuevaReserva.ofertaId || nuevaReserva.destinoId; else elegirOferta">
           <form (ngSubmit)="crearReserva.emit()" class="booking-form">
+            <div class="demo-booking-note" *ngIf="nuevaReserva.destinoId">
+              <strong>Simulación, sin compra real.</strong>
+              <span>El precio es demostrativo y el proveedor no confirma horarios ni disponibilidad.</span>
+            </div>
             <app-form-field label="Destino" forId="res-destino">
               <input
                 id="res-destino"
@@ -64,11 +68,24 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
               >
                 <option value="VUELO">VUELO</option>
                 <option value="HOTEL">HOTEL</option>
+                <option value="DESTINO">DESTINO</option>
               </select>
             </app-form-field>
 
             <app-form-field label="Proveedor" forId="res-proveedor">
-              <input
+                <select
+                  *ngIf="nuevaReserva.destinoId"
+                  id="res-proveedor"
+                  class="st-select"
+                  [(ngModel)]="nuevaReserva.proveedor"
+                  name="proveedor"
+                  required
+                >
+                  <option value="" disabled>Selecciona un proveedor de demostración</option>
+                  <option *ngFor="let proveedor of proveedoresTransporte" [value]="proveedor">{{ proveedor }}</option>
+                </select>
+                <input
+                  *ngIf="!nuevaReserva.destinoId"
                 id="res-proveedor"
                 class="st-input"
                 type="text"
@@ -88,7 +105,7 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
                 name="fechaSalida"
                 [max]="nuevaReserva.fechaRegreso || null"
                 required
-                readonly
+                [readonly]="!nuevaReserva.destinoId"
               />
             </app-form-field>
 
@@ -101,11 +118,11 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
                 name="fechaRegreso"
                 [min]="nuevaReserva.fechaSalida || null"
                 required
-                readonly
+                [readonly]="!nuevaReserva.destinoId"
               />
             </app-form-field>
 
-            <app-form-field label="Monto (USD)" forId="res-monto">
+            <app-form-field [label]="nuevaReserva.destinoId ? 'Monto simulado (USD)' : 'Monto (USD)'" forId="res-monto">
               <input
                 id="res-monto"
                 class="st-input"
@@ -204,13 +221,14 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
 
         <div class="booking-list" *ngIf="!cargandoReservas && reservas.length">
           <article class="booking" *ngFor="let r of reservas">
-            <div class="booking-icon" aria-hidden="true">{{ r.tipoServicio === 'HOTEL' ? '⌂' : '✈' }}</div>
+            <div class="booking-icon" aria-hidden="true">{{ r.tipoServicio === 'HOTEL' ? '⌂' : r.tipoServicio === 'DESTINO' ? '◎' : '✈' }}</div>
             <div class="booking-main">
               <div class="booking-title-row">
                 <strong>{{ r.destino }}</strong>
                 <app-badge [variant]="estadoBadgeVariant(r.estado)">{{ estadoLegible(r.estado) }}</app-badge>
               </div>
               <span>{{ r.codigoReserva }} · \${{ r.monto }} USD</span>
+              <small *ngIf="r.tipoServicio === 'DESTINO'">Simulación, sin compra real; disponibilidad no confirmada.</small>
               <small *ngIf="r.respaldoCreadoEn">Respaldo: {{ r.respaldoCreadoEn | fechaEc:'fechaHora' }}</small>
             </div>
             <div class="booking-actions">
@@ -282,6 +300,8 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
       margin-bottom: 8px;
       border-bottom: 1px solid var(--color-border-subtle);
     }
+    .demo-booking-note { display: grid; grid-column: 1 / -1; gap: 3px; padding: 12px 14px; border: 1px solid var(--color-border-notice); border-radius: var(--radius-sm); background: var(--color-surface-notice); color: var(--color-text-secondary); font-size: var(--text-sm); }
+    .demo-booking-note strong { color: var(--color-accent-text); }
     .passenger-field {
       grid-column: span 2;
     }
@@ -430,6 +450,13 @@ import { etiquetaEstadoReserva } from '../../utils/formatters';
   `]
 })
 export class MisReservasTabComponent {
+  readonly proveedoresTransporte = [
+    'LATAM Ecuador', 'Avianca Ecuador', 'Aeroregional',
+    'Cooperativa Loja', 'Flota Imbabura', 'Flota Pelileo',
+    'Reina del Camino', 'Panamericana', 'Transportes Ecuador',
+    'Cooperativa Baños', 'Transportes Occidentales', 'Trans Esmeraldas',
+    'Libertad Peninsular'
+  ];
   @Input({ required: true }) nuevaReserva!: NuevaReservaForm;
   @Input() pagoPendiente: PagoPendiente | null = null;
   @Input() codigoOtpPago = '';

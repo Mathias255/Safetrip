@@ -44,6 +44,7 @@ import { BuscarViajesTabComponent } from './tabs/buscar-viajes-tab/buscar-viajes
 import { MiCuentaTabComponent } from './tabs/mi-cuenta-tab/mi-cuenta-tab.component';
 import { MisReservasTabComponent } from './tabs/mis-reservas-tab/mis-reservas-tab.component';
 import { PortadaComponent } from './tabs/portada/portada.component';
+import { ProveedoresTabComponent } from './tabs/proveedores-tab/proveedores-tab.component';
 import { ResumenTabComponent } from './tabs/resumen-tab/resumen-tab.component';
 import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.component';
 
@@ -58,6 +59,7 @@ import { SeguridadTabComponent } from './tabs/seguridad-tab/seguridad-tab.compon
     ModalComponent,
     ToastComponent,
     PortadaComponent,
+    ProveedoresTabComponent,
     AdminPanelComponent,
     ResumenTabComponent,
     BuscarViajesTabComponent,
@@ -107,6 +109,7 @@ export class App implements OnDestroy {
   codigoOtpIngresado = '';
   usuarioActual: UsuarioAutenticado | null = null;
   private ofertaPendiente: OfertaViaje | null = null;
+  private destinoPendiente: DestinoViaje | null = null;
 
   // Estado del apartado exclusivo de administración
   adminCargandoLogin = false;
@@ -345,7 +348,9 @@ export class App implements OnDestroy {
   private cargarDestinosPublicos(): void {
     this.api.listarDestinos().subscribe({
       next: destinos => {
-        this.destinosPublicos = destinos;
+        this.destinosPublicos = destinos.filter(destino =>
+          destino.pais.trim().toLocaleLowerCase('es-EC') === 'ecuador'
+        );
         this.cdr.markForCheck();
       },
       error: () => { this.destinosPublicos = []; }
@@ -618,14 +623,26 @@ export class App implements OnDestroy {
 
   buscarDesdePortada(): void {
     this.filtroDestino = this.busquedaPublica.destino.trim();
-    this.filtroFechaViaje = this.busquedaPublica.salida;
-    this.filtroFechaRegreso = this.busquedaPublica.regreso;
-    this.filtroTipoServicio = 'TODOS';
-    this.filtroPrecioMaximo = 2000;
     this.mostrarResultadosPublicos = true;
+    setTimeout(() => document.getElementById('destinos')?.scrollIntoView({ behavior: 'smooth' }), 0);
+  }
+
+  get destinosPublicosFiltrados(): DestinoViaje[] {
+    const consulta = this.filtroDestino.trim().toLocaleLowerCase('es-EC');
+    return this.destinosPublicos.filter(destino =>
+      !consulta || `${destino.nombre} ${destino.pais} ${destino.descripcion}`
+        .toLocaleLowerCase('es-EC').includes(consulta)
+    );
+  }
+
+  get destinosBusquedaFiltrados(): DestinoViaje[] {
+    return this.destinosPublicosFiltrados.filter(destino =>
+      !destino.precio || destino.precio <= this.filtroPrecioMaximo
+    );
   }
 
   reservarOferta(oferta: OfertaViaje): void {
+    this.destinoPendiente = null;
     if (this.usuarioActual && !this.esAdminAutenticado) {
       this.seleccionarOferta(oferta);
       return;
@@ -634,6 +651,25 @@ export class App implements OnDestroy {
     this.ofertaPendiente = oferta;
     this.abrirAcceso();
     this.mensaje = 'Inicia sesión para continuar con esta oferta.';
+  }
+
+  reservarDestino(destino: DestinoViaje): void {
+    if (!destino.precio || destino.precio <= 0) {
+      this.mensaje = 'Este destino todavía no tiene un precio publicado.';
+      return;
+    }
+    if (this.esAdminAutenticado) {
+      this.error = 'La cuenta administradora no puede crear reservas.';
+      return;
+    }
+    if (this.usuarioActual) {
+      this.seleccionarDestino(destino);
+      return;
+    }
+    this.ofertaPendiente = null;
+    this.destinoPendiente = destino;
+    this.abrirAcceso();
+    this.mensaje = 'Inicia sesión para continuar con esta reserva.';
   }
 
   private detenerTemporizadorInactividad(): void {
@@ -721,7 +757,7 @@ export class App implements OnDestroy {
   }
 
   navegarPestanas(event: KeyboardEvent): void {
-    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'cuenta'];
+    const pestanas: PestanaPortal[] = ['inicio', 'buscar', 'reservas', 'incidentes', 'proveedores', 'cuenta'];
     const indice = pestanas.indexOf(this.pestanaActiva as PestanaPortal);
     const siguiente = event.key === 'ArrowRight'
       ? (indice + 1) % pestanas.length
@@ -821,14 +857,17 @@ export class App implements OnDestroy {
           this.codigoOtpSimulado = '';
           this.detenerTemporizadorOtp();
           const oferta = this.ofertaPendiente;
+          const destino = this.destinoPendiente;
           this.ofertaPendiente = null;
-          this.pestanaActiva = oferta ? 'reservas' : 'inicio';
+          this.destinoPendiente = null;
+          this.pestanaActiva = oferta || destino ? 'reservas' : 'inicio';
           this.mensaje = `Sesión iniciada como ${res.nombre}.`;
           this.registrarActividad();
           this.cargarReservas();
           this.cargarLogs();
           this.cargarSesiones();
-          if (oferta) this.seleccionarOferta(oferta);
+          if (destino) this.seleccionarDestino(destino);
+          else if (oferta) this.seleccionarOferta(oferta);
           this.cdr.markForCheck();
         },
         error: err => {
@@ -901,6 +940,7 @@ export class App implements OnDestroy {
   seleccionarOferta(oferta: OfertaViaje): void {
     this.nuevaReserva = {
       ofertaId: oferta.id,
+      destinoId: '',
       destino: oferta.destino,
       monto: oferta.precio,
       tipoServicio: oferta.tipoServicio,
@@ -913,6 +953,22 @@ export class App implements OnDestroy {
     this.mensaje = 'Oferta seleccionada. Revisa los datos de prueba antes de crear la reserva.';
   }
 
+  seleccionarDestino(destino: DestinoViaje): void {
+    this.nuevaReserva = {
+      ofertaId: '',
+      destinoId: destino.id,
+      destino: `${destino.nombre}, ${destino.pais}`,
+      monto: destino.precio ?? null,
+      tipoServicio: 'DESTINO',
+      proveedor: '',
+      fechaSalida: '',
+      fechaRegreso: '',
+      pasajerosTexto: 'Pasajero de prueba 1'
+    };
+    this.pestanaActiva = 'reservas';
+    this.mensaje = 'Elige las fechas y los pasajeros para reservar este destino.';
+  }
+
   agregarReserva(): void {
     if (!this.usuarioActual?.usuarioId) {
       this.error = 'Inicia sesión y valida el MFA para reservar.';
@@ -923,7 +979,8 @@ export class App implements OnDestroy {
       .map(nombre => nombre.trim())
       .filter(Boolean);
     const payload = {
-      ofertaId: this.nuevaReserva.ofertaId,
+      ofertaId: this.nuevaReserva.ofertaId || null,
+      destinoId: this.nuevaReserva.destinoId || null,
       destino: this.nuevaReserva.destino,
       tipoServicio: this.nuevaReserva.tipoServicio,
       proveedor: this.nuevaReserva.proveedor,

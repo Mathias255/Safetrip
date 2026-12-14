@@ -5,6 +5,7 @@ import com.safetrip.backend.repository.DestinoRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 import java.util.Base64;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -28,6 +29,16 @@ public class DestinoService {
         return repository.findAllByOrderByNombreAsc();
     }
 
+    public Destino buscarReservable(String id) {
+        Destino destino = repository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("El destino ya no está disponible."));
+        if (!destino.isActivo() || destino.getPrecio() == null
+                || destino.getPrecio().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El destino no está disponible para reservar.");
+        }
+        return destino;
+    }
+
     public Destino crear(Destino entrada) {
         validar(entrada);
         Instant ahora = Instant.now();
@@ -45,6 +56,7 @@ public class DestinoService {
         existente.setNombre(entrada.getNombre().trim());
         existente.setPais(entrada.getPais().trim());
         existente.setDescripcion(entrada.getDescripcion().trim());
+        existente.setPrecio(entrada.getPrecio());
         existente.setActivo(entrada.isActivo());
         if (entrada.getImagenData() != null && !entrada.getImagenData().isBlank()) {
             existente.setImagenData(entrada.getImagenData());
@@ -70,6 +82,10 @@ public class DestinoService {
         if (destino.getDescripcion() == null || destino.getDescripcion().isBlank()
                 || destino.getDescripcion().trim().length() > 1000) {
             throw new IllegalArgumentException("La descripción es obligatoria y debe tener hasta 1000 caracteres.");
+        }
+        if (destino.getPrecio() == null || destino.getPrecio().compareTo(BigDecimal.ZERO) <= 0
+                || destino.getPrecio().scale() > 2) {
+            throw new IllegalArgumentException("Ingresa un precio mayor que cero, con hasta dos decimales.");
         }
         if (destino.getImagenData() != null && !destino.getImagenData().isBlank()) {
             Matcher matcher = DATA_IMAGE.matcher(destino.getImagenData());

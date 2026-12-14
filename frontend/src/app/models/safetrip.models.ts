@@ -1,5 +1,5 @@
-export type TipoServicio = 'VUELO' | 'HOTEL';
-export type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes' | 'admin';
+export type TipoServicio = 'VUELO' | 'HOTEL' | 'DESTINO';
+export type PestanaPortal = 'inicio' | 'buscar' | 'reservas' | 'cuenta' | 'incidentes' | 'proveedores' | 'admin';
 export type ClaveCarga =
   | 'ofertas'
   | 'registro'
@@ -34,6 +34,7 @@ export interface DestinoViaje {
   nombre: string;
   pais: string;
   descripcion: string;
+  precio?: number | null;
   imagenData?: string | null;
   imagenContentType?: string | null;
   activo: boolean;
@@ -49,6 +50,7 @@ export interface BusquedaPublica {
 
 export interface NuevaReservaForm {
   ofertaId: string;
+  destinoId?: string;
   destino: string;
   monto: number | null;
   tipoServicio: TipoServicio;

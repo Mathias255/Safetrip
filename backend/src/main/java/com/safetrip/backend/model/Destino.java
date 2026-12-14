@@ -4,6 +4,7 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.math.BigDecimal;
 
 @Document(collection = "destinos")
 public class Destino {
@@ -12,6 +13,7 @@ public class Destino {
     private String nombre;
     private String pais;
     private String descripcion;
+    private BigDecimal precio;
     private String imagenData;
     private String imagenContentType;
     private boolean activo = true;
@@ -26,6 +28,8 @@ public class Destino {
     public void setPais(String pais) { this.pais = pais; }
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
+    public BigDecimal getPrecio() { return precio; }
+    public void setPrecio(BigDecimal precio) { this.precio = precio; }
     public String getImagenData() { return imagenData; }
     public void setImagenData(String imagenData) { this.imagenData = imagenData; }
     public String getImagenContentType() { return imagenContentType; }

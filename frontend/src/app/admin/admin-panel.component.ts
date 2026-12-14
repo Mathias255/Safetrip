@@ -229,6 +229,9 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas' | 'destinos';
             <label>País
               <input class="st-input" [(ngModel)]="destinoPais" name="destinoPais" maxlength="80" required placeholder="Ecuador" />
             </label>
+            <label>Precio del viaje (USD)
+              <input class="st-input" type="number" [(ngModel)]="destinoPrecio" name="destinoPrecio" min="0.01" step="0.01" required />
+            </label>
             <label class="destination-description">Descripción
               <textarea class="st-input" [(ngModel)]="destinoDescripcion" name="destinoDescripcion" maxlength="1000" rows="3" required placeholder="Describe qué hace especial este destino"></textarea>
             </label>
@@ -253,6 +256,7 @@ export type AdminSubTab = 'usuarios' | 'logs' | 'reservas' | 'destinos';
               <img *ngIf="destino.imagenData" [src]="destino.imagenData" [alt]="'Foto de ' + destino.nombre" />
               <div class="destination-admin-copy">
                 <div class="admin-row-title"><strong>{{ destino.nombre }}, {{ destino.pais }}</strong><app-badge [variant]="destino.activo ? 'baja' : 'neutral'">{{ destino.activo ? 'Visible' : 'Oculto' }}</app-badge></div>
+                <small>{{ destino.precio ? ('$' + destino.precio + ' USD por viaje') : 'Agrega un precio para permitir reservas' }}</small>
                 <p class="admin-detail">{{ destino.descripcion }}</p>
                 <div class="destination-form-actions">
                   <app-button variant="outline" size="sm" (pressed)="editarDestino(destino)">Editar</app-button>
@@ -473,7 +477,8 @@ export class AdminPanelComponent {
   paginaLogs = 1;
   destinoEditandoId = '';
   destinoNombre = '';
-  destinoPais = '';
+  destinoPais = 'Ecuador';
+  destinoPrecio = 0;
   destinoDescripcion = '';
   destinoImagenData = '';
 
@@ -494,6 +499,7 @@ export class AdminPanelComponent {
     this.destinoEditandoId = destino.id;
     this.destinoNombre = destino.nombre;
     this.destinoPais = destino.pais;
+    this.destinoPrecio = destino.precio || 0;
     this.destinoDescripcion = destino.descripcion;
     this.destinoImagenData = destino.imagenData || '';
     this.subTab = 'destinos';
@@ -504,6 +510,7 @@ export class AdminPanelComponent {
       id: this.destinoEditandoId || undefined,
       nombre: this.destinoNombre.trim(),
       pais: this.destinoPais.trim(),
+      precio: this.destinoPrecio,
       descripcion: this.destinoDescripcion.trim(),
       imagenData: this.destinoImagenData || null,
       activo: true
@@ -513,7 +520,8 @@ export class AdminPanelComponent {
   limpiarFormularioDestino(): void {
     this.destinoEditandoId = '';
     this.destinoNombre = '';
-    this.destinoPais = '';
+    this.destinoPais = 'Ecuador';
+    this.destinoPrecio = 0;
     this.destinoDescripcion = '';
     this.destinoImagenData = '';
   }

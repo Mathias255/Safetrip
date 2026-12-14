@@ -18,8 +18,8 @@
       </button>
 
       <nav *ngIf="!usuarioActual && !vistaAdmin" class="public-nav" aria-label="Navegación principal">
-        <a href="#buscar">Reservar</a>
-        <a href="#ofertas">Ofertas</a>
+        <a href="#buscar">Buscar lugar</a>
+        <a href="#destinos">Lugares de Ecuador</a>
         <a href="#experiencia">Experiencia</a>
         <button class="login-open" type="button" (click)="abrirAcceso()">
           <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -67,12 +67,10 @@
     <app-portada
       *ngIf="!vistaAdmin && (!usuarioActual || esAdminAutenticado)"
       [busquedaPublica]="busquedaPublica"
-      [ofertas]="mostrarResultadosPublicos ? ofertasFiltradas : ofertasDestacadas"
-      [destinos]="destinosPublicos"
-      [cargandoOfertas]="cargando.ofertas"
+      [destinos]="destinosPublicosFiltrados"
       [mostrarResultados]="mostrarResultadosPublicos"
       (buscar)="buscarDesdePortada()"
-      (reservar)="reservarOferta($event)"
+      (reservarDestino)="reservarDestino($event)"
     ></app-portada>
 
     <button
@@ -96,10 +94,11 @@
       (keydown)="navegarPestanas($event)"
     >
       <button id="tab-inicio" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'inicio'" [attr.aria-controls]="'panel-inicio'" [attr.tabindex]="pestanaActiva === 'inicio' ? 0 : -1" [class.active]="pestanaActiva === 'inicio'" (click)="activarPestana('inicio')"><span aria-hidden="true">01</span> Resumen</button>
-      <button id="tab-buscar" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'buscar'" [attr.aria-controls]="'panel-buscar'" [attr.tabindex]="pestanaActiva === 'buscar' ? 0 : -1" [class.active]="pestanaActiva === 'buscar'" (click)="activarPestana('buscar')"><span aria-hidden="true">02</span> Buscar viajes</button>
+      <button id="tab-buscar" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'buscar'" [attr.aria-controls]="'panel-buscar'" [attr.tabindex]="pestanaActiva === 'buscar' ? 0 : -1" [class.active]="pestanaActiva === 'buscar'" (click)="activarPestana('buscar')"><span aria-hidden="true">02</span> Destinos Ecuador</button>
       <button id="tab-reservas" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'reservas'" [attr.aria-controls]="'panel-reservas'" [attr.tabindex]="pestanaActiva === 'reservas' ? 0 : -1" [class.active]="pestanaActiva === 'reservas'" (click)="activarPestana('reservas')"><span aria-hidden="true">03</span> Mis reservas</button>
       <button id="tab-incidentes" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'incidentes'" [attr.aria-controls]="'panel-incidentes'" [attr.tabindex]="pestanaActiva === 'incidentes' ? 0 : -1" [class.active]="pestanaActiva === 'incidentes'" (click)="activarPestana('incidentes')"><span aria-hidden="true">04</span> Seguridad</button>
-      <button id="tab-cuenta" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'cuenta'" [attr.aria-controls]="'panel-cuenta'" [attr.tabindex]="pestanaActiva === 'cuenta' ? 0 : -1" [class.active]="pestanaActiva === 'cuenta'" (click)="activarPestana('cuenta')"><span aria-hidden="true">05</span> Mi cuenta</button>
+      <button id="tab-proveedores" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'proveedores'" [attr.aria-controls]="'panel-proveedores'" [attr.tabindex]="pestanaActiva === 'proveedores' ? 0 : -1" [class.active]="pestanaActiva === 'proveedores'" (click)="activarPestana('proveedores')"><span aria-hidden="true">05</span> Proveedores</button>
+      <button id="tab-cuenta" type="button" role="tab" [attr.aria-selected]="pestanaActiva === 'cuenta'" [attr.aria-controls]="'panel-cuenta'" [attr.tabindex]="pestanaActiva === 'cuenta' ? 0 : -1" [class.active]="pestanaActiva === 'cuenta'" (click)="activarPestana('cuenta')"><span aria-hidden="true">06</span> Mi cuenta</button>
     </nav>
 
     <app-toast
@@ -458,22 +457,18 @@
       (navegar)="activarPestana($event)"
     ></app-resumen-tab>
 
+    <app-proveedores-tab
+      *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'proveedores'"
+    ></app-proveedores-tab>
+
     <app-buscar-viajes-tab
       *ngIf="!vistaAdmin && usuarioActual && !esAdminAutenticado && pestanaActiva === 'buscar'"
-      [ofertas]="ofertasFiltradas"
-      [cargandoOfertas]="cargando.ofertas"
-      [ofertasQueExcedenPrecio]="ofertasQueExcedenPrecio"
+      [destinos]="destinosBusquedaFiltrados"
       [filtroDestino]="filtroDestino"
-      [filtroTipoServicio]="filtroTipoServicio"
-      [filtroFechaViaje]="filtroFechaViaje"
       [filtroPrecioMaximo]="filtroPrecioMaximo"
-      [ordenOfertas]="ordenOfertas"
       (filtroDestinoChange)="filtroDestino = $event"
-      (filtroTipoServicioChange)="filtroTipoServicio = $event"
-      (filtroFechaViajeChange)="filtroFechaViaje = $event"
       (filtroPrecioMaximoChange)="filtroPrecioMaximo = $event"
-      (ordenOfertasChange)="ordenOfertas = $event"
-      (seleccionarOferta)="seleccionarOferta($event)"
+      (reservarDestino)="reservarDestino($event)"
     ></app-buscar-viajes-tab>
 
     <app-mis-reservas-tab
@@ -540,7 +535,7 @@
   </main>
 
   <footer>
-    <span>SafeTrip · Proyecto demostrativo · Ofertas, pasajeros, OTP, pagos y respaldos de prueba.</span>
+    <span>SafeTrip · Lugares de Ecuador, reservas, OTP, pagos y respaldos de prueba.</span>
     <button
       *ngIf="!usuarioActual || esAdminAutenticado"
       type="button"
